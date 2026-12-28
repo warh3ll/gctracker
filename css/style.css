@@ -189,6 +189,11 @@ label.row.sub{flex-wrap:nowrap}
 .ticks label{display:flex;flex:1;align-items:center;gap:12px;min-width:0;cursor:pointer}
 .ticks input{flex:none}
 .itembox{max-height:46vh}
+/* personal quest */
+.goalname{font-size:19px;font-weight:700;overflow-wrap:anywhere}
+.goalreward{display:flex;align-items:center;gap:8px}
+.goalreward .badge{width:36px;height:36px}
+.goalreward .badge i{width:22px;height:22px}
 /* invites and the first visit */
 .hello{margin:0;font:400 28px/1.1 var(--display);color:var(--ink)}
 #inviteByAddress summary{cursor:pointer}

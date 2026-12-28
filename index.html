@@ -253,8 +253,14 @@
       </div>
     </div>
     <div class="panel">
-      <h3>Personal quest</h3>
-      <input data-field="quest" id="sheetQuest" maxlength="200" autocomplete="off" aria-label="Personal quest" placeholder="Name and progress">
+      <div class="spread"><h3>Personal quest</h3><span class="chip good" id="goalDone" hidden>Fulfilled</span></div>
+      <div id="goalCard" class="split1" style="gap:8px" hidden></div>
+      <div id="goalPick" class="split1" style="gap:6px" hidden>
+        <input id="goalSearch" type="search" placeholder="Search by name or card number" aria-label="Find your personal quest" autocomplete="off">
+        <ul class="list" id="goalFound"></ul>
+        <div class="row" id="goalPickEnd" hidden><button class="x" type="button" id="goalKeep">Cancel</button><button class="x" type="button" id="goalNone">No quest</button></div>
+      </div>
+      <input data-field="quest" id="sheetQuest" maxlength="200" autocomplete="off" aria-label="Notes on the personal quest" placeholder="Notes on the quest">
       <h3>Notes</h3>
       <textarea data-field="notes" id="sheetNotes" maxlength="8000" aria-label="Character notes" placeholder="Plans, reminders, anything else"></textarea>
       <p class="sub" style="margin:0">Saved when you leave the field. The whole party can read this.</p>

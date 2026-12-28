@@ -26,6 +26,9 @@ const icon = btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><pa
 export const classFile = {
   app: "gloomhaven-tracker-classes", format: 1,
   items: [{ id: 1, name: "Test Boots", slot: "legs", cost: 20, count: 1, prosperity: 1, text: { lines: [{ t: "Test your step.", d: 0 }], tags: ["Spent after use"] } }, { id: 2, name: "Test Hat", slot: "head", cost: 30, count: 2, prosperity: 2 }, { id: 90, name: "Test Secret Hat", slot: "head", cost: 50, count: 1 }],
+  quests: [
+    { id: 701, name: "Test the <b> Waters", box: "checker", goals: [{ text: "Test puddles crossed", count: 2 }, { text: "Test lake crossed", count: 1, after: [1] }] },
+    { id: 702, name: "Test of Riches", envelope: "Q", goals: [{ text: "Gold owned", count: 30, from: "gold" }, { text: "Test gifts", count: 40, from: "donated" }, { text: "Leg items", count: 1, from: "slots:legs|head" }] }],
   classes: [
     { id: "test-er", names: ["Tester", "Quality Person"], hand: 9, hp: [6, 7, 8, 9, 10, 11, 12, 13, 14], icon, perks: [{ text: "Remove two <b> cards", count: 1 }, { text: "Add one test card", count: 2 }],
       cards: [{ id: 11, name: "Test Poke", level: 1, initiative: 20 }, { id: 12, name: "Test Trick", level: "X", initiative: 30 }, { id: 13, name: "Test Hop", level: 2, initiative: 60, text: {

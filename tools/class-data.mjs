@@ -56,11 +56,13 @@ async function build(folder) {
       perks: c.perks.map(p => ({ text: perkText(p), count: p.count })), cards: d.abilities.map(a => ({ id: a.cardId, name: a.name, level: a.level, initiative: a.initiative, text: write.card(a) })) };
   }));
   const items = (await get(file("data/gh/items.json"), "json")).map(i => ({ id: i.id, name: i.name, slot: i.slot, cost: i.cost, count: i.count, prosperity: i.unlockProsperity, text: write.item(i) }));
-  const out = readClassFile({ app: "gloomhaven-tracker-classes", format: 1, source: "github.com/Lurkars/gloomhavensecretariat @ " + commit, classes, items });
+  // names.json can also correct a quest's name: {"quest-1": ["Name"]}.
+  const quests = (await get(file("data/gh/personal-quests.json"), "json")).map(write.quest).map(q => ({ ...q, name: names["quest-" + q.id]?.[0] ?? q.name }));
+  const out = readClassFile({ app: "gloomhaven-tracker-classes", format: 1, source: "github.com/Lurkars/gloomhavensecretariat @ " + commit, classes, items, quests });
   const path = join(folder, "gloomhaven-class-book-data.json"); // .gitignore blocks *book-data*.json too
   await writeFile(path, JSON.stringify(out));
   const gaps = classes.reduce((n, c) => n + c.cards.filter(x => JSON.stringify(x.text).includes(GAP)).length, 0);
-  console.log(`${path}\n${classes.length} classes, ${classes.reduce((n, c) => n + c.perks.length, 0)} perks, ${classes.reduce((n, c) => n + c.cards.length, 0)} cards, ${items.length} items, ${JSON.stringify(out).length} characters. ${gaps} cards have text missing in the source.`);
+  console.log(`${path}\n${classes.length} classes, ${classes.reduce((n, c) => n + c.perks.length, 0)} perks, ${classes.reduce((n, c) => n + c.cards.length, 0)} cards, ${items.length} items, ${quests.length} personal quests, ${JSON.stringify(out).length} characters. ${gaps} cards have text missing in the source.`);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!process.argv[2]) { console.error("Give a folder outside this repository."); process.exitCode = 1; }
