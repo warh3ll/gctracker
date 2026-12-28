@@ -1,0 +1,72 @@
+import test, { before, after, beforeEach } from "node:test";
+import { readFileSync } from "node:fs";
+import { initializeTestEnvironment, assertFails as no, assertSucceeds as yes } from "@firebase/rules-unit-testing";
+import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, collection, writeBatch, setLogLevel } from "firebase/firestore";
+
+setLogLevel("silent");
+let env;
+const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+const DATA = ["ledger", "achievements", "progress", "notes", "retirements", "townrecords", "party"];
+before(async () => { env = await initializeTestEnvironment({ projectId: "demo-rules", firestore: { host: "127.0.0.1", port: 8080, rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8") } }); });
+after(() => env.cleanup());
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async c => {
+    const d = c.firestore();
+    await setDoc(doc(d, "members/owner@example.com"), { role: "owner" });
+    await setDoc(doc(d, "members/pat@example.com"), { role: "player", at: 1 });
+    await setDoc(doc(d, "ledger/x"), { delta: 1, by: "someone" });
+    await setDoc(doc(d, "book/lists"), { json: "{}" });
+  });
+});
+
+test("strangers, unverified addresses and signed-out visitors get nothing", async () => {
+  for (const d of [env.unauthenticatedContext().firestore(), as("s", "stranger@example.com"), as("p", "pat@example.com", false)]) {
+    for (const c of [...DATA, "book", "people", "members"]) {
+      await no(getDocs(collection(d, c)));
+      await no(setDoc(doc(d, c + "/new"), { a: 1 }));
+    }
+    await no(deleteDoc(doc(d, "ledger/x")));
+  }
+});
+test("a stranger can only learn that they aren't invited", async () => {
+  const d = as("s", "stranger@example.com");
+  await yes(getDoc(doc(d, "members/stranger@example.com")));
+  await no(getDoc(doc(d, "members/pat@example.com")));
+  await no(setDoc(doc(d, "members/stranger@example.com"), { role: "owner" }));
+});
+test("players edit the campaign but not the invite list or book data", async () => {
+  const d = as("pat", "Pat@Example.com"); // Google may report capitals
+  for (const c of DATA) { await yes(getDocs(collection(d, c))); await yes(setDoc(doc(d, c + "/new"), { by: "pat", at: 1 })); }
+  await yes(deleteDoc(doc(d, "ledger/x")));
+  await yes(getDoc(doc(d, "book/lists")));
+  await no(setDoc(doc(d, "book/lists"), { json: "x" }));
+  await no(getDocs(collection(d, "members")));
+  await no(updateDoc(doc(d, "members/pat@example.com"), { role: "owner" }));
+  await no(setDoc(doc(d, "members/new@example.com"), { role: "player", at: 1 }));
+  await no(setDoc(doc(d, "other/x"), { a: 1 }));
+});
+test("players can't sign as someone else", async () => {
+  const d = as("pat", "pat@example.com");
+  await no(setDoc(doc(d, "ledger/y"), { delta: 1, by: "someone" }));
+  await yes(updateDoc(doc(d, "ledger/x"), { delta: 2 }));
+  await no(setDoc(doc(d, "people/someone"), { name: "x" }));
+  await yes(setDoc(doc(d, "people/pat"), { name: "Pat" }));
+});
+test("a removed player is shut out", async () => {
+  await yes(deleteDoc(doc(as("o", "owner@example.com"), "members/pat@example.com")));
+  await no(getDocs(collection(as("pat", "pat@example.com"), "ledger")));
+});
+test("the owner invites players, but can't add owners or lock themselves out", async () => {
+  const d = as("o", "owner@example.com");
+  await yes(getDocs(collection(d, "members")));
+  await yes(setDoc(doc(d, "members/new@example.com"), { role: "player", at: 1 }));
+  await no(setDoc(doc(d, "members/New2@example.com"), { role: "player", at: 1 }));
+  await no(setDoc(doc(d, "members/new@example.com"), { role: "owner", at: 1 }));
+  await no(deleteDoc(doc(d, "members/owner@example.com")));
+});
+test("the owner can restore a big save in one step; a player can't", async () => {
+  const fill = d => { const b = writeBatch(d); for (let i = 0; i < 600; i++) b.set(doc(d, "ledger/r" + i), { delta: 1, by: "old", at: i }); return b.commit(); };
+  await no(fill(as("pat", "pat@example.com")));
+  await yes(fill(as("o", "owner@example.com")));
+});

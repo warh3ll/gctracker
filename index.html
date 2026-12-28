@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Gloomhaven Campaign Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Pirata+One&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Gloomhaven campaign</div>
+  <h1 id="gateTitle" class="title">Campaign Tracker</h1>
+  <input id="partyName" hidden aria-label="Party name" placeholder="Name your party" maxlength="60">
+  <div class="sub" id="status">Opening the ledger…</div>
+  <div class="sub" id="account" hidden><span id="accountName"></span> <button class="x" id="signOut" type="button">Sign out</button></div>
+</header>
+
+<div id="gate" class="panel" hidden>
+  <p id="gateMsg" style="margin:0"></p>
+  <div class="row"><button class="b primary" id="signIn" type="button" hidden>Sign in with Google</button><button class="b" id="gateOut" type="button" hidden>Use another account</button></div>
+</div>
+
+<div id="app" hidden>
+
+<nav role="tablist">
+  <button role="tab" data-tab="party" aria-selected="true">Party</button>
+  <button role="tab" data-tab="achievements" aria-selected="false">Achievements</button>
+  <button role="tab" data-tab="scenarios" aria-selected="false">Scenarios</button>
+  <button role="tab" data-tab="setup" aria-selected="false">Setup</button>
+  <button role="tab" data-tab="retirements" aria-selected="false">Retirements</button>
+  <button role="tab" data-tab="notes" aria-selected="false">Notes</button>
+</nav>
+
+<div id="offline" class="banner" hidden style="margin-top:14px">You're offline. Keep this page open so your changes can save when you reconnect.</div>
+<div id="bookMissing" class="banner" hidden style="margin-top:14px"></div>
+
+<!-- PARTY -->
+<section id="tab-party">
+  <div class="panel">
+    <div class="spread"><h3>Reputation</h3><span id="repMod" class="chip">Shop prices unchanged</span></div>
+    <div class="spread"><span class="big" id="repVal">0</span><span class="sub">Range −20 to +20</span></div>
+    <div>
+      <div class="track" id="repTrack" aria-hidden="true"></div>
+      <div class="scale"><span>−20</span><span>−10</span><span>0</span><span>+10</span><span>+20</span></div>
+    </div>
+    <div class="row w">
+      <button class="b step" id="repDown" aria-label="Lose 1 reputation">−1</button>
+      <button class="b step" id="repUp" aria-label="Gain 1 reputation">+1</button>
+      <input class="grow" id="repReason" placeholder="Reason (e.g. City event 14)" maxlength="120">
+    </div>
+    <div style="display:grid;gap:10px">
+      <div class="spread"><h3>Gold per item, by reputation</h3><span class="meta" id="repNext"></span></div>
+      <div class="tiers" id="repTiers"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="spread"><h3>City prosperity</h3><span class="chip" id="prosNext"></span></div>
+    <div class="spread"><span class="big" id="prosLvl">Level 1</span><span class="sub" id="prosChecks">0 of 64 checks</span></div>
+    <div class="pros" id="prosTrack" aria-hidden="true"></div>
+    <div class="row w">
+      <button class="b step" id="prosDown" aria-label="Remove 1 prosperity check">−1</button>
+      <button class="b step" id="prosUp" aria-label="Add 1 prosperity check">+1</button>
+      <input class="grow" id="prosReason" placeholder="Reason (e.g. Scenario 2 reward)" maxlength="120">
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="spread"><h3>Sanctuary donations</h3><span class="chip" id="goldNote"></span></div>
+    <div class="spread"><span class="big" id="goldVal">0 gold</span></div>
+    <div class="row w">
+      <button class="b" id="goldUp">Donate 10 gold</button>
+      <button class="b" id="goldDown">Undo 10 gold</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="spread"><h3>Party log</h3><button class="x" id="logMore" hidden>Show all</button></div>
+    <ul class="list" id="logList"></ul>
+  </div>
+
+  <div class="panel" id="ownerPanel" hidden>
+    <h3>Players</h3>
+    <p class="sub" style="margin:0">Only you see this. Invited players can read and edit everything except this list, the book data and restoring.</p>
+    <form class="row" id="inviteForm">
+      <input class="grow" id="inviteEmail" type="email" placeholder="Player's Google address" aria-label="Player's Google address" maxlength="200" autocomplete="off" required>
+      <button class="b primary" type="submit">Invite</button>
+    </form>
+    <ul class="list" id="memberList"></ul>
+    <h3>Book data</h3>
+    <p class="sub" style="margin:0" id="bookState"></p>
+    <input type="file" id="bookFile" accept=".json,application/json" aria-label="Load the book data file">
+  </div>
+</section>
+
+<!-- ACHIEVEMENTS -->
+<section id="tab-achievements" hidden>
+  <div class="panel">
+    <div class="spread"><h3>Scenario book achievements</h3><span class="meta" id="bookCount"></span></div>
+    <div class="row">
+      <input class="grow" id="bookSearch" type="search" placeholder="Search by name" aria-label="Search achievements">
+      <select id="bookFilter" aria-label="Show">
+        <option value="all">All</option><option value="todo">Not earned yet</option>
+        <option value="party">Party only</option><option value="global">Global only</option>
+      </select>
+    </div>
+    <div class="bookscroll"><ul class="list" id="bookList"></ul></div>
+  </div>
+  <div class="split">
+    <div class="panel"><div class="spread"><h3>Earned: party</h3><span class="meta" id="achPartyCount"></span></div><ul class="list" id="achParty"></ul></div>
+    <div class="panel"><div class="spread"><h3>Earned: global</h3><span class="meta" id="achGlobalCount"></span></div><ul class="list" id="achGlobal"></ul></div>
+  </div>
+  <details class="panel w">
+    <summary>Add one that isn't in the list</summary>
+    <form id="achForm" style="display:grid;gap:10px;margin-top:12px">
+      <div class="row">
+        <input class="grow" id="achName" placeholder="Achievement name, as printed" maxlength="80" required>
+        <select id="achKind" aria-label="Achievement type"><option value="party">Party</option><option value="global">Global</option></select>
+        <button class="b primary" type="submit">Add</button>
+      </div>
+    </form>
+  </details>
+</section>
+
+<!-- SCENARIOS -->
+<section id="tab-scenarios" hidden>
+  <div class="panel">
+    <div class="spread"><h3>Available now</h3><span class="meta" id="scenSummary"></span></div>
+    <ul class="list" id="scenNow"></ul>
+  </div>
+  <div class="panel">
+    <div class="spread"><h3>All scenarios</h3><span class="meta" id="scenCount"></span></div>
+    <div class="row">
+      <input class="grow" id="scenSearch" type="search" placeholder="Number or name" aria-label="Search scenarios">
+      <select id="scenType" aria-label="Scenario type">
+        <option value="all">All types</option><option>Campaign</option><option>Personal</option><option>Random</option><option>Sealed</option><option>City</option><option>Road</option>
+      </select>
+    </div>
+    <div class="seg" id="scenFilter" role="group" aria-label="Show">
+      <button data-sf="all">All</button><button data-sf="available">Available</button><button data-sf="completed">Completed</button><button data-sf="locked">Locked</button><button data-sf="blocked">Blocked</button>
+    </div>
+    <div class="scrollbox"><ul class="list" id="scenList"></ul></div>
+  </div>
+</section>
+
+<!-- SETUP -->
+<section id="tab-setup" hidden>
+  <div class="panel">
+    <h3>Scenario setup</h3>
+    <div class="row"><select id="suScen" class="grow1" aria-label="Scenario"></select></div>
+    <div class="sub" id="suAvail"></div>
+    <div class="row"><span class="sub">Players</span><div class="seg" id="suPlayers" role="group" aria-label="Number of players"><button data-p="2">2</button><button data-p="3">3</button><button data-p="4">4</button></div></div>
+  </div>
+  <div id="suOut"></div>
+  <p class="sub" style="margin-top:10px">Monster counts are read from the hex markings in the scenario book (white is normal, yellow is elite, black is no monster). They cover the whole scenario, including later rooms and anything revealed by doors. Check the book for special rules.</p>
+</section>
+
+<!-- RETIREMENTS -->
+<section id="tab-retirements" hidden>
+  <form class="panel w" id="retForm">
+    <div class="spread"><h3 id="retFormTitle">Record a retirement</h3><button class="x" type="button" id="retCancel" hidden>Cancel edit</button></div>
+    <input id="retName" placeholder="Character name" maxlength="60" autocomplete="off">
+    <div class="row">
+      <select id="retClass" class="grow1" aria-label="Class"></select>
+      <input id="retPlayer" class="grow1" placeholder="Played by" maxlength="40" autocomplete="off">
+      <input id="retLevel" type="number" min="1" max="9" inputmode="numeric" placeholder="Level" aria-label="Level" style="max-width:90px">
+    </div>
+    <div class="row">
+      <input id="retPerks" class="grow1" type="number" min="0" max="30" inputmode="numeric" placeholder="Perks gained" aria-label="Number of perks">
+      <input id="retQuest" class="grow1" placeholder="Personal quest" maxlength="100" autocomplete="off">
+    </div>
+    <textarea id="retNotes" placeholder="What they unlocked, what they left behind, how they'll be remembered…" maxlength="4000"></textarea>
+    <div class="row"><label class="row sub"><input type="checkbox" id="retDone" style="min-height:0"> Personal quest completed</label></div>
+    <div class="row" id="retProsRow"><label class="row sub"><input type="checkbox" id="retPros" checked style="min-height:0"> Add 1 prosperity to Gloomhaven</label></div>
+    <p class="sub" id="retHint">The rulebook also says to add the retiring class's city and road events, and those of every class you've unlocked, to the event decks (pp. 6 and 48).</p>
+    <div class="row"><span class="grow1"></span><button class="b primary" type="submit" id="retSave">Save to town records</button></div>
+  </form>
+  <div class="panel"><div class="spread"><h3>Retired characters</h3><span class="sub" id="retCount"></span></div><ul class="list" id="retList"></ul></div>
+  <div class="panel"><div class="spread"><h3>Town Records book</h3><span class="sub" id="trCount"></span></div>
+    <p class="sub">Tracks where you are in the book. Entries stay hidden until you reach them, so nothing is spoiled. Marking an entry read applies what it unlocks.</p>
+    <ul class="list" id="trList"></ul></div>
+</section>
+
+<!-- NOTES -->
+<section id="tab-notes" hidden>
+  <form class="panel w" id="noteForm">
+    <div class="spread"><h3 id="noteFormTitle">New note</h3><button class="x" type="button" id="noteCancel" hidden>Cancel edit</button></div>
+    <input id="noteTitle" placeholder="Title (e.g. A stranger's warning)" maxlength="100">
+    <textarea id="noteBody" placeholder="What happened, who said what, what to remember next session…" maxlength="8000"></textarea>
+    <div class="row"><label class="row sub"><input type="checkbox" id="notePin" style="min-height:0"> Pin to top</label><span class="grow1"></span><button class="b primary" type="submit" id="noteSave">Save note</button></div>
+  </form>
+  <div class="panel"><h3>Notes</h3><ul class="list" id="noteList"></ul></div>
+  <div class="panel" id="bkPanel">
+    <h3>Back up &amp; restore</h3>
+    <p class="sub" style="margin:0">Creates a save code with everything entered here: reputation and prosperity log, gold, achievements, scenarios, retirements, Town Records, notes and the party name. Paste it into another copy of the tracker to restore it.</p>
+    <div class="row"><button class="b primary" type="button" id="bkMake">Create save code</button><button class="b" type="button" id="bkCopy" disabled>Copy</button><span class="sub" id="bkInfo"></span></div>
+    <textarea id="bkOut" readonly spellcheck="false" placeholder="Your save code appears here" style="font:12px/1.35 ui-monospace,Menlo,Consolas,monospace"></textarea>
+    <div id="bkRestore" hidden style="display:grid;gap:14px">
+    <h3>Restore from a save code</h3>
+    <textarea id="bkIn" spellcheck="false" placeholder="Paste a save code, or the contents of a backup .json file" style="font:12px/1.35 ui-monospace,Menlo,Consolas,monospace"></textarea>
+    <div class="row"><input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" aria-label="Load a backup file" class="grow"></div>
+    <div class="row"><label class="row sub"><input type="checkbox" id="bkWipe" style="min-height:0"> Make an exact copy (delete anything here that is not in the save code)</label></div>
+    <div id="bkPlan" hidden style="display:grid;gap:10px"></div>
+    <div class="row"><button class="b primary" type="button" id="bkImport">Restore</button><button class="b" type="button" id="bkCancel" hidden>Cancel</button></div>
+    <p class="sub" id="bkMsg" role="status" style="margin:0"></p>
+    </div>
+  </div>
+</section>
+</div>
+</div>
+<div class="toast" id="toast" hidden></div>
+</body>
+</html>
