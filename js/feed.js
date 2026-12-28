@@ -29,7 +29,8 @@ export function updates(d, scenName) {
   for (const c of d.characters || []) {
     const name = c.name || "Unnamed";
     add("character", c.at, c.by, name + " added", [c.cls, c.level && "level " + c.level].filter(Boolean).join(", "));
-    if (c.editedAt) add("character", c.editedAt, c.editedBy, name + " updated");
+    if (c.levelAt) add("character", c.levelAt, c.levelBy, `${name} reached level ${c.levelReached}`);
+    if (c.editedAt && c.editedAt !== c.levelAt) add("character", c.editedAt, c.editedBy, name + " updated");
   }
   if (d.info && d.info.name) add("party", d.info.at, d.info.by, "Party named " + d.info.name);
   return out.sort((a, b) => b.at - a.at);

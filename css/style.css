@@ -172,3 +172,10 @@ label.row.sub{flex-wrap:nowrap}
 .char h4{margin:0;font-size:17px;overflow-wrap:anywhere}
 .char .act{gap:0}
 #charAway summary{cursor:pointer}
+.char h4 a{color:inherit;text-decoration-color:var(--brass);text-underline-offset:3px}
+.split1{display:grid;gap:22px;min-width:0}
+#sheetHead{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#sheetHead h2{overflow-wrap:anywhere}
+#sheetHead .grow1{min-width:150px}
+#tab-character .split .panel{align-content:start}
+#tab-character input[type=number]{width:90px}

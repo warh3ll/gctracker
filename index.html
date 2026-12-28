@@ -180,6 +180,48 @@
   </div>
 </section>
 
+<!-- CHARACTER -->
+<section id="tab-character" hidden>
+  <a class="more" href="#party">‹ Party</a>
+  <div class="panel" id="sheetNone"><p class="sub" style="margin:0" id="sheetNoneText"></p></div>
+  <div id="sheet" class="split1" hidden>
+    <div class="panel" id="sheetHead"></div>
+    <div class="split">
+      <form class="panel" id="xpForm">
+        <div class="spread"><h3>Experience</h3><span class="chip" id="xpNext"></span></div>
+        <span class="big" id="xpVal"></span>
+        <span class="meter" aria-hidden="true"><i id="xpBar"></i></span>
+        <div class="row"><input id="xpBy" class="grow1" type="number" min="1" max="999" inputmode="numeric" placeholder="Amount" aria-label="Experience to add or remove"><button class="b" type="submit">Add</button><button class="b" type="button" id="xpLess">Remove</button></div>
+        <button class="b primary" type="button" id="levelUp" hidden></button>
+        <p class="sub" style="margin:0" id="levelNote" hidden></p>
+      </form>
+      <form class="panel" id="goldForm">
+        <h3>Gold</h3>
+        <span class="big" id="charGold"></span>
+        <div class="row"><input id="goldBy" class="grow1" type="number" min="1" max="9999" inputmode="numeric" placeholder="Amount" aria-label="Gold to add or remove"><button class="b" type="submit">Add</button><button class="b" type="button" id="goldLess">Remove</button></div>
+        <p class="sub" style="margin:0" id="goldStart"></p>
+      </form>
+    </div>
+    <div class="panel">
+      <div class="spread"><h3>Battle goal checkmarks</h3><span class="chip" id="checkNext"></span></div>
+      <div class="pros" id="checkTrack" aria-hidden="true"></div>
+      <div class="row"><button class="b step" type="button" id="checkDown" aria-label="Remove 1 checkmark">−1</button><button class="b step" type="button" id="checkUp" aria-label="Add 1 checkmark">+1</button><span class="sub" id="checkVal"></span></div>
+    </div>
+    <div class="panel">
+      <div class="spread"><h3>Perks earned</h3><span class="meta" id="perkFrom"></span></div>
+      <span class="big" id="perkTotal"></span>
+      <div class="row"><button class="b step" type="button" id="extraDown" aria-label="1 fewer perk from retirements">−1</button><button class="b step" type="button" id="extraUp" aria-label="1 more perk from retirements">+1</button><span class="sub grow1">From this player's earlier retirements: <b id="extraVal"></b></span></div>
+    </div>
+    <div class="panel">
+      <h3>Personal quest</h3>
+      <input data-field="quest" id="sheetQuest" maxlength="200" autocomplete="off" aria-label="Personal quest" placeholder="Name and progress">
+      <h3>Notes</h3>
+      <textarea data-field="notes" id="sheetNotes" maxlength="8000" aria-label="Character notes" placeholder="Plans, reminders, anything else"></textarea>
+      <p class="sub" style="margin:0">Saved when you leave the field. The whole party can read this.</p>
+    </div>
+  </div>
+</section>
+
 <!-- ACHIEVEMENTS -->
 <section id="tab-achievements" hidden>
   <div class="panel">

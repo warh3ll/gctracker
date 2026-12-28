@@ -59,6 +59,6 @@ export function differences(save, stored, exact) {
 export function authors(save) {
   const n = {};
   for (const c of COLLECTIONS) for (const r of Object.values(save.collections[c] || {}))
-    for (const id of new Set([r.by, r.editedBy, r.unlockedBy, r.choiceBy])) if (typeof id === "string" && id) n[id] = (n[id] || 0) + 1;
+    for (const id of new Set([r.by, r.editedBy, r.unlockedBy, r.choiceBy, r.levelBy])) if (typeof id === "string" && id) n[id] = (n[id] || 0) + 1;
   return n;
 }

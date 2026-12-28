@@ -1,12 +1,13 @@
 import { openStore } from "./store.js";
 import * as Save from "./savecode.js";
 import { updates, KINDS } from "./feed.js";
+import * as Char from "./character.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, retChar:null };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null };
 const names = {}; // author id -> name
 let db = null, store = null;
 
@@ -126,6 +127,7 @@ function render(){
   $("goldDown").disabled = gold<=0;
 
   renderChars(lvl);
+  renderSheet(lvl);
   renderLog();
   renderHome(rep, pros);
 
@@ -218,7 +220,7 @@ function fillCharUser(value){
 }
 function renderChars(prosLevel){
   const active = S.chars.filter(c=>c.status==="active").sort((a,b)=>(a.at||0)-(b.at||0)), away = S.chars.filter(c=>c.status!=="active").sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-  const row = c => `<li class="char">${classBadge(c.cls)}<span class="grow1"><h4>${esc(c.name||"Unnamed")}${c.uid&&c.uid===S.me?' <span class="chip">You</span>':""}</h4>
+  const row = c => `<li class="char">${classBadge(c.cls)}<span class="grow1"><h4><a href="#character/${esc(c.id)}">${esc(c.name||"Unnamed")}</a>${c.uid&&c.uid===S.me?' <span class="chip">You</span>':""}</h4>
       <div class="meta">${[c.cls, c.level&&"level "+c.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired"&&"retired"].filter(Boolean).map(esc).join(" · ")}</div></span>
       <span class="act"><button class="x w" data-cedit="${esc(c.id)}">Edit</button>${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : rmBtn("characters/"+c.id,"Delete")}</span></li>`;
   $("charBox").hidden = S.charsOff;
@@ -249,17 +251,84 @@ $("charForm").addEventListener("submit", e => {
 document.addEventListener("click", e => {
   const ed = e.target.closest("[data-cedit]"), rt = e.target.closest("[data-cret]"), c = (ed||rt) && S.chars.find(x=>x.id===(ed ? ed.dataset.cedit : rt.dataset.cret));
   if (!c) return;
-  if (ed){
-    S.charEditing = c.id; $("charName").value = c.name||""; $("charLevel").value = c.level||""; $("charPlayer").value = c.player||""; fillCharClass(c.cls); fillCharUser(c.uid); $("charActive").checked = c.status==="active";
-    $("charFormTitle").textContent = "Edit "+(c.name||"character"); $("charSave").textContent = "Save changes"; $("charCancel").hidden = false; $("charHint").hidden = true; $("charBox").open = true;
-    $("charBox").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"});
-  } else {
+  if (ed && hashPage()!=="party"){ // from the character's own page: open Party first
+    addEventListener("hashchange", () => editChar(c), {once:true}); location.hash = "party";
+  } else if (ed) editChar(c);
+  else {
     // Retiring goes through the usual form. The character leaves the party when that's saved.
     resetRetForm(); S.retChar = c.id;
     $("retName").value = c.name||""; $("retClass").value = c.cls||""; $("retPlayer").value = playerOf(c); $("retLevel").value = c.level||"";
+    $("retPerks").value = Char.sheet(c).perks.total; $("retQuest").value = (c.quest||"").slice(0,100);
     $("retFormTitle").textContent = "Retire "+(c.name||"character"); $("retCancel").hidden = false; location.hash = "retirements";
   }
 });
+function editChar(c){
+  S.charEditing = c.id; $("charName").value = c.name||""; $("charLevel").value = c.level||""; $("charPlayer").value = c.player||""; fillCharClass(c.cls); fillCharUser(c.uid); $("charActive").checked = c.status==="active";
+  $("charFormTitle").textContent = "Edit "+(c.name||"character"); $("charSave").textContent = "Save changes"; $("charCancel").hidden = false; $("charHint").hidden = true; $("charBox").open = true;
+  $("charBox").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"});
+}
+
+// ---------- character page ----------
+const sheetById = id => S.chars.find(c=>c.id===id), sheetChar = () => sheetById(S.sheetId);
+const saveChar = (id, fields) => write(() => db.doc("characters/"+id).update({...fields, editedBy:S.me, editedAt:Date.now()}));
+const sheetTexts = [...document.querySelectorAll("#sheet [data-field]")];
+// Text is kept on the page until it's saved, and always goes to the character it was typed for.
+function saveSheetText(el){
+  if (!el.dataset.dirty || !el.dataset.char) return;
+  const text = el.value;
+  delete el.dataset.dirty;
+  saveChar(el.dataset.char, {[el.dataset.field]: text.trim()}).then(ok => { if (!ok && el.value===text) el.dataset.dirty = "1"; });
+}
+for (const el of sheetTexts){
+  el.addEventListener("input", () => { el.dataset.dirty = "1"; });
+  el.addEventListener("change", () => saveSheetText(el));
+}
+function renderSheet(prosLevel = levelOf(totals().pros)){
+  const id = charHash();
+  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = ""; S.sheetId = id; }
+  if (!id) return;
+  const c = sheetChar();
+  $("sheet").hidden = !c; $("sheetNone").hidden = !!c;
+  $("sheetNoneText").textContent = S.loaded.has("characters") ? "This character isn't in the tracker." : "Loading…";
+  if (!c) return;
+  const s = Char.sheet(c, prosLevel);
+  $("sheetHead").innerHTML = `${classBadge(c.cls)}<span class="grow1"><h2>${esc(c.name||"Unnamed")}</h2><div class="sub">${[c.cls, "level "+s.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired" ? "retired" : c.status==="away" && "not in the party now"].filter(Boolean).map(esc).join(" · ")}</div></span>
+    <span class="row"><button class="x w" data-cedit="${esc(c.id)}">Edit</button>${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : ""}</span>`;
+  $("xpVal").textContent = s.xp; $("xpBar").style.width = s.progress*100+"%";
+  $("xpNext").textContent = s.next===null ? "Highest level" : s.earned ? `Level ${s.level+1} reached` : `${s.next-s.xp} to level ${s.level+1}`;
+  $("levelUp").hidden = !(s.earned || s.byCity); $("levelUp").textContent = `Level up to ${s.level+1}`;
+  $("levelNote").hidden = $("levelUp").hidden;
+  $("levelNote").textContent = s.byCity ? `Allowed because the city is at prosperity level ${prosLevel}. Experience rises to ${s.next}.` : "Do this in town, between scenarios.";
+  $("xpLess").disabled = s.xp<=s.floor;
+  $("charGold").textContent = s.gold; $("goldLess").disabled = s.gold<=0;
+  $("goldStart").hidden = c.gold!==undefined; $("goldStart").textContent = `A new level ${s.level} character starts with ${s.startGold} gold.`;
+  $("checkTrack").innerHTML = Array.from({length:6}, (_,g) => `<span class="lvl">${[0,1,2].map(k=>`<i class="${g*3+k<s.checks?"on":""}"></i>`).join("")}</span>`).join("");
+  $("checkVal").textContent = `${s.checks} of ${Char.MAX_CHECKS} checkmarks`;
+  $("checkNext").textContent = s.checks>=Char.MAX_CHECKS ? "All perks earned" : `${3-s.checks%3} to the next perk`;
+  $("checkDown").disabled = s.checks<=0; $("checkUp").disabled = s.checks>=Char.MAX_CHECKS;
+  $("perkTotal").textContent = s.perks.total; $("extraVal").textContent = s.extra; $("extraDown").disabled = s.extra<=0;
+  $("perkFrom").textContent = `${s.perks.level} from levels · ${s.perks.goals} from battle goals · ${s.perks.extra} from retirements`;
+  for (const el of sheetTexts) if (!el.dataset.dirty && document.activeElement!==el) el.value = c[el.dataset.field] || "";
+}
+const amount = el => { const n = parseInt(el.value,10); if (n>0) return n; toast("Type an amount first."); el.focus(); return 0; };
+function changeBy(el, sign, fields){
+  const c = sheetChar(), n = c && amount(el); if (!n) return;
+  el.value = ""; // cleared at once, so a double tap can't count twice
+  saveChar(c.id, fields(c, sign*n)).then(ok => { if (!ok && !el.value) el.value = n; });
+}
+const xpFields = (c,n) => ({ xp: Char.changeXp(c,n) }), goldFields = (c,n) => ({ gold: Char.changeGold(c,n) });
+$("xpForm").addEventListener("submit", e => { e.preventDefault(); changeBy($("xpBy"), 1, xpFields); });
+$("xpLess").onclick = () => changeBy($("xpBy"), -1, xpFields);
+$("goldForm").addEventListener("submit", e => { e.preventDefault(); changeBy($("goldBy"), 1, goldFields); });
+$("goldLess").onclick = () => changeBy($("goldBy"), -1, goldFields);
+$("levelUp").onclick = () => {
+  const c = sheetChar(), up = c && Char.levelUp(c); if (!up) return;
+  const now = Date.now();
+  write(() => db.doc("characters/"+c.id).update({...up, levelReached:up.level, levelAt:now, levelBy:S.me, editedAt:now, editedBy:S.me})).then(ok => { if (ok) toast(`${c.name} is now level ${up.level}. Pick a new card and mark a perk.`, 6000); });
+};
+const step = (field, key, by, max) => () => { const c = sheetChar(); if (c) saveChar(c.id, {[field]: clamp(Char.sheet(c)[key]+by, 0, max)}); };
+$("checkUp").onclick = step("checks","checks",1,Char.MAX_CHECKS); $("checkDown").onclick = step("checks","checks",-1,Char.MAX_CHECKS);
+$("extraUp").onclick = step("extraPerks","extra",1,30); $("extraDown").onclick = step("extraPerks","extra",-1,30);
 
 // ---------- home ----------
 function dayName(ms){
@@ -589,15 +658,17 @@ $("scenType").addEventListener("change", renderScen);
 const PAGES = [...document.querySelectorAll("#pages a")].map(a => a.hash.slice(1));
 const wide = matchMedia("(min-width: 900px)"); // same width as in style.css
 function showPage(name){
-  document.querySelectorAll("#pages a, #bottomBar a").forEach(a => a.hash === "#"+name ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll("#pages a, #bottomBar a").forEach(a => a.hash === "#"+(name==="character" ? "party" : name) ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
   document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-"+name);
 }
 const MOVED = { notes: "party" }; // pages that used to exist
 const realPage = p => PAGES.includes(p = MOVED[p] || p) ? p : null;
-const hashPage = () => realPage(location.hash.slice(1));
-addEventListener("hashchange", () => { const p = hashPage(); if (!p) return; showPage(p); closeDrawer(); scrollTo(0,0); });
+const charHash = () => (location.hash.match(/^#character\/([A-Za-z0-9_.-]+)$/) || [])[1] || null; // #character/id
+const hashPage = () => charHash() ? "character" : realPage(location.hash.slice(1));
+addEventListener("hashchange", () => { const p = hashPage(); if (!p) return; showPage(p); renderSheet(); closeDrawer(); scrollTo(0,0); });
 { const page = hashPage() || PAGES[0]; // Home, unless the link names a page
-  history.replaceState(null, "", "#"+page); showPage(page); }
+  if (page!=="character") history.replaceState(null, "", "#"+page);
+  showPage(page); }
 
 // On a phone the sidebar is a drawer. While it's open the rest of the page can't be reached.
 function setDrawer(open){

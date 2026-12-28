@@ -20,6 +20,11 @@ test("each update names the person who made it, not the one who made the record"
     retirements: [{ id: "r", name: "Pat", at: 2, by: "a", editedAt: 19 }] }, name);
   assert.deepEqual(u.map(x => [x.title, x.by]), [["Note edited: Clue", "b"], ["Retirement edited: Pat", ""], ["Scenario 3 chosen", "c"], ["Scenario 2 completed", "a"], ["Scenario 2 unlocked", "b"], ["Pat retired", "a"], ["Note added: Clue", "a"]]);
 });
+test("levelling up is listed once, with the level reached then", () => {
+  const list = more => updates({ ledger: [], achievements: [], townrecords: [], progress: [], notes: [], retirements: [], info: null, characters: [{ id: "c", name: "Robin", level: 5, at: 1, by: "a", levelReached: 3, levelAt: 7, levelBy: "b", ...more }] }, name).map(x => x.title);
+  assert.deepEqual(list({ editedAt: 7, editedBy: "b" }), ["Robin reached level 3", "Robin added"]);
+  assert.deepEqual(list({ editedAt: 9, editedBy: "a" }), ["Robin updated", "Robin reached level 3", "Robin added"]);
+});
 test("characters are listed when added and when updated", () => {
   const u = updates({ ledger: [], achievements: [], townrecords: [], progress: [], notes: [], retirements: [], info: null, characters: [{ id: "c", name: "Robin", cls: "Tester", level: 2, at: 1, by: "a", editedAt: 2, editedBy: "b" }] }, name);
   assert.deepEqual(u.map(x => [x.title, x.detail, x.by]), [["Robin updated", "", "b"], ["Robin added", "Tester, level 2", "a"]]);
