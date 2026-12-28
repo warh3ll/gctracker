@@ -29,7 +29,21 @@ header{padding-block:22px 10px}
 #sidebar.open{transform:none;visibility:visible}
 #scrim{position:fixed;inset:0;z-index:7;background:rgb(0 0 0/.5)}
 body.locked{overflow:hidden}
-.brand{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-left:12px;min-height:44px}
+.brand{display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:44px}
+#switch{position:relative;flex:1;min-width:0}
+#switchButton{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 8px 6px 12px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+#switchButton:hover,#switchButton[aria-expanded="true"]{background:var(--bg)}
+#switchButton .ic{color:var(--muted)}
+#switchButton .grow1{min-width:0}
+#switchButton .eyebrow,#switchName{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#switchName{font-weight:700}
+#switchMenu{position:absolute;z-index:1;left:0;top:calc(100% + 4px);width:min(266px,calc(84vw - 24px));max-height:70vh;overflow-y:auto;display:grid;gap:12px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgb(0 0 0/.22)}
+#switchList li{padding:0}
+#switchList a,#switchList b{flex:1;min-width:0;display:flex;align-items:center;min-height:44px;padding:8px 10px;border-radius:8px;color:var(--ink);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+#switchList a:hover{background:var(--bg)}
+#switchList b{background:var(--brass-soft)}
+#partyNew{display:grid;gap:8px}
+#switchMenu p{margin:0}
 .iconb{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
 #pages{flex:1;min-height:0;overflow-y:auto;display:grid;gap:2px;align-content:start}
 #pages a{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;border-radius:8px;color:var(--muted);font-weight:700;text-decoration:none}
@@ -52,6 +66,7 @@ body.locked{overflow:hidden}
 #bottomBar :focus-visible{outline-offset:-2px}
 body.inside{--bar:62px;padding-bottom:calc(var(--bar) + 32px + env(safe-area-inset-bottom,0px))}
 @media (min-width:900px){
+  #switchMenu{width:100%}
   #sidebar{width:250px;transform:none;visibility:visible;transition:none}
   #bottomBar,#drawerClose,#scrim{display:none}
   body.inside{--bar:0px;padding-left:266px}
@@ -68,8 +83,9 @@ h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute
 .chip{display:inline-block;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--brass-soft);color:var(--ink)}
 .chip.good{background:var(--good-soft)} .chip.bad{background:var(--bad-soft)}
 button.b,select,input,textarea{font:inherit;color:var(--ink)}
-button.b{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 14px;font-weight:700;cursor:pointer;min-height:40px}
-button.b:hover{border-color:var(--brass)}
+button.b,a.b{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 14px;font-weight:700;cursor:pointer;min-height:40px}
+a.b{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
+button.b:hover,a.b:hover{border-color:var(--brass)}
 button.b.primary{background:var(--brass);border-color:var(--brass);color:var(--surface)}
 button.b:disabled{opacity:.4;cursor:not-allowed}
 button.b.step{min-width:52px;font-size:18px;font-variant-numeric:tabular-nums}

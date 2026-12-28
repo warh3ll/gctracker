@@ -436,14 +436,53 @@ test("invite link: players join by themselves, choose a character, and a removed
   assert.deepEqual([...owner.errors, ...lou.errors, ...kai.errors, ...phone.errors], []);
   for (const p of [owner, lou, kai, phone]) await p.context().close();
 });
+test("parties: start another one, switch, invite to it, and the first one stays as it was", async () => {
+  const code = async p => { await go(p, "data"); await p.click("#bkMake"); await until(p, "#bkInfo", /records/); return Save.decode(await p.inputValue("#bkOut")); };
+  const menu = async p => { if (!await p.locator("#sidebar.open").count()) await p.click("#menuButton"); await p.click("#switchButton"); };
+  const create = async (p, name) => { await menu(p); await p.fill("#partyNewName", name); await p.click("#partyNewSave"); await p.waitForURL(/party=[A-Za-z0-9]{20}#party/); await p.locator("#tab-party").waitFor(); };
+  const partyName = (p, name) => p.waitForFunction(n => document.getElementById("partyName").value === n && document.getElementById("switchName").textContent === n, name);
+  const owner = await open(); await signIn(owner, "owner@example.com", "Olive Owner"); await owner.locator("#app").waitFor(); assert.doesNotMatch(owner.url(), /party=/);
+  const before = await code(owner), first = before.collections.party.info.name; assert.ok(Save.count(before) > 5);
+  await create(owner, "Second <b> crew"); await partyName(owner, "Second <b> crew");
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await owner.emulateMedia({ colorScheme }); await menu(owner); await until(owner, "#switchList", new RegExp(first)); await owner.screenshot({ path: `${SHOTS}/parties-phone-${colorScheme}.png` }); await owner.click("#drawerClose"); await owner.setViewportSize({ width: 1280, height: 900 }); await owner.click("#switchButton"); await owner.screenshot({ path: `${SHOTS}/parties-desktop-${colorScheme}.png` }); await owner.keyboard.press("Escape"); await owner.setViewportSize({ width: 390, height: 844 }); }
+  assert.match(await text(owner, "#status"), /^0 scenarios completed · 0 achievements · 0 retired · 0 notes/); await until(owner, "#charList", /No characters|character/);
+  await owner.fill("#repReason", "Second party only"); await owner.click("#repUp"); await go(owner, "scenarios"); await owner.locator("#tab-scenarios li").first().waitFor(); // the book data is shared
+
+  // The invite link leads to this party only.
+  await go(owner, "party"); await owner.click("#linkMake"); await owner.locator("#linkRow").waitFor(); const link = await owner.inputValue("#linkText"); assert.match(link, /join=[A-Za-z0-9]{24}&party=[A-Za-z0-9]{20}$/);
+  const jo = await open(link.slice(base.length)); await signIn(jo, "jo@example.com", "Jo Player"); await partyName(jo, "Second <b> crew"); assert.doesNotMatch(jo.url(), /join/);
+  await jo.locator("#welcomeSkip").click(); await go(jo, "log"); await until(jo, "#logList", /Second party only/); await go(jo, "scenarios"); await jo.locator("#tab-scenarios li").first().waitFor();
+  await menu(jo); assert.equal(await jo.locator("#switchList li").count(), 1); await jo.click("#drawerClose"); await go(jo, "data"); assert.equal(await jo.locator("#bookPanel").isVisible(), false); assert.equal(await jo.locator("#bkRestore").isVisible(), false);
+  // The plain address opens the party used last, and a party they aren't in can't be opened.
+  await jo.goto(base + "?emulator"); await partyName(jo, "Second <b> crew");
+  await jo.goto(base + "?emulator&party=first"); await partyName(jo, "Second <b> crew"); await until(jo, "#toast", /aren't in that party/);
+  // Any player can start a party, and only they run it. The book data stays with whoever runs the tracker.
+  await create(jo, "Jo's own"); await partyName(jo, "Jo's own"); await jo.locator("#ownerPanel").waitFor(); await go(jo, "data"); await jo.locator("#bkRestore").waitFor(); assert.equal(await jo.locator("#bookPanel").isVisible(), false);
+  await menu(jo); await jo.locator("#switchList a").filter({ hasText: "Second <b> crew" }).click(); await partyName(jo, "Second <b> crew");
+
+  // Back in the first party everything is as it was, and the other party's changes aren't there.
+  await menu(owner); assert.doesNotMatch(await text(owner, "#switchList"), /Jo's own/); await owner.locator("#switchList a").filter({ hasText: first }).click(); await partyName(owner, first); await owner.locator("#homeFeed li").first().waitFor();
+  assert.deepEqual((await code(owner)).collections, before.collections); await owner.locator("#bookPanel").waitFor();
+  // A save code from one party says so before it goes into another.
+  await owner.fill("#bkIn", await Save.encode({ ...before, collections: { ...before.collections, party: { info: { name: "Elsewhere", at: 1 } } } })); await owner.click("#bkImport"); await until(owner, "#bkPlan", /made in “Elsewhere”/); await owner.click("#bkCancel");
+
+  // Someone removed from the open party lands in another of theirs.
+  await menu(owner); await owner.locator("#switchList a").filter({ hasText: "Second <b> crew" }).click(); await partyName(owner, "Second <b> crew"); await go(owner, "party");
+  const rm = owner.locator('[data-rm="members/jo@example.com"]'); await rm.click(); await rm.click(); await partyName(jo, "Jo's own");
+  await jo.goto(link); await until(jo, "#gateMsg", /doesn't work any more/); await jo.click("#gateHome"); await partyName(jo, "Jo's own");
+  // An address invited by hand opens the party with the address shown there.
+  await owner.click("#inviteByAddress summary"); await owner.fill("#inviteEmail", "jo@example.com"); await owner.click("#inviteForm button"); await owner.locator('[data-rm="members/jo@example.com"]').waitFor();
+  await jo.goto(await text(owner, "#inviteAddress")); await partyName(jo, "Second <b> crew"); await menu(jo); await until(jo, "#switchList", /Jo's own/);
+  assert.deepEqual([...owner.errors, ...jo.errors], []); for (const p of [owner, jo]) await p.context().close();
+});
 test("the page keeps working while the published rules don't know about characters", async () => {
   const url = "http://127.0.0.1:8080/emulator/v1/projects/demo-gctracker:securityRules", now = await readFile(join(ROOT, "firestore.rules"), "utf8");
   const publish = async content => assert.ok((await fetch(url, { method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content }] } }) })).ok);
-  await publish(now.replaceAll(", 'characters'", "").replace("match /invites/{code}", "match /nothing/{code}"));
+  await publish(now.replaceAll(", 'characters'", "").replaceAll("match /invites/{code}", "match /nothing/{code}").replace("match /accounts/{uid}", "match /nothing2/{uid}").replace("match /parties/{party}", "match /nothing3/{party}"));
   try {
     const p = await open(); await signIn(p, "owner@example.com", "Olive Owner"); await go(p, "party");
     await until(p, "#charList", /publish the new database rules/); await until(p, "#linkNote", /Publish the new database rules/); assert.equal(await p.locator("#linkMake").isVisible(), false); assert.equal(await p.locator("#charBox").isVisible(), false);
-    await until(p, "#status", /scenarios completed/);
+    await until(p, "#status", /scenarios completed/); await p.click("#menuButton"); await p.click("#switchButton"); await until(p, "#switchNote", /publish the new database rules/); assert.equal(await p.locator("#partyNew").isVisible(), false); await p.keyboard.press("Escape"); await p.click("#drawerClose");
     await p.fill("#repReason", "Older rules"); await p.click("#repUp"); await go(p, "log"); await until(p, "#logList", /Older rules/);
     await go(p, "data"); await p.click("#bkMake"); await until(p, "#bkInfo", /records/);
     assert.equal("characters" in (await Save.decode(await p.inputValue("#bkOut"))).collections, false); // the code doesn't claim there are none
