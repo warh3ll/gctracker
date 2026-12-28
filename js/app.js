@@ -235,7 +235,7 @@ function renderChars(prosLevel){
   const active = S.chars.filter(c=>c.status==="active").sort((a,b)=>(a.at||0)-(b.at||0)), away = S.chars.filter(c=>c.status!=="active").sort((a,b)=>String(a.name).localeCompare(String(b.name)));
   const row = c => `<li class="char">${classBadge(c.cls)}<span class="grow1"><h4><a href="#character/${esc(c.id)}">${esc(c.name||"Unnamed")}</a>${c.uid&&c.uid===S.me?' <span class="chip">You</span>':""}</h4>
       <div class="meta">${[c.cls, c.level&&"level "+c.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired"&&"retired"].filter(Boolean).map(esc).join(" · ")}</div></span>
-      <span class="act"><button class="x w" data-cedit="${esc(c.id)}">Edit</button>${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : rmBtn("characters/"+c.id,"Delete")}</span></li>`;
+      ${c.status==="active" ? "" : `<span class="act">${rmBtn("characters/"+c.id,"Delete")}</span>`}</li>`;
   $("charBox").hidden = S.charsOff;
   $("charList").innerHTML = active.map(row).join("") || `<li class="empty">${S.charsOff ? "Characters aren't switched on yet. The campaign owner needs to publish the new database rules in Firebase."
     : S.loaded.has("characters") ? "No characters yet. Add the ones you're playing now." : "Loading…"}</li>`;
@@ -244,9 +244,13 @@ function renderChars(prosLevel){
   $("charHint").textContent = `New characters can start at up to level ${prosLevel}, the city's prosperity level.`;
   fillCharUser($("charUser").value);
 }
+// One form adds characters on the Party page and edits them on their own page.
 function resetCharForm(){
+  const edited = S.charEditing, back = $("editBox").contains(document.activeElement);
+  $("charBox").append($("charForm")); $("editBox").hidden = true;
   S.charEditing = null; $("charName").value = $("charLevel").value = $("charPlayer").value = ""; fillCharClass(""); fillCharUser(""); $("charActive").checked = true;
-  $("charFormTitle").textContent = "Add a character"; $("charSave").textContent = "Add character"; $("charCancel").hidden = true; $("charHint").hidden = false; $("charBox").open = false;
+  $("charSave").textContent = "Add character"; $("charCancel").hidden = true; $("charHint").hidden = false; $("charBox").open = false;
+  if (edited && charHash()===edited){ renderSheet(); const b = $("sheetHead").querySelector("[data-cedit]"); if (back && b) b.focus({preventScroll:true}); }
 }
 $("charCancel").onclick = resetCharForm;
 $("charUser").addEventListener("change", e => { $("charPlayer").hidden = !!e.target.value; });
@@ -264,9 +268,7 @@ $("charForm").addEventListener("submit", e => {
 document.addEventListener("click", e => {
   const ed = e.target.closest("[data-cedit]"), rt = e.target.closest("[data-cret]"), c = (ed||rt) && S.chars.find(x=>x.id===(ed ? ed.dataset.cedit : rt.dataset.cret));
   if (!c) return;
-  if (ed && hashPage()!=="party"){ // from the character's own page: open Party first
-    addEventListener("hashchange", () => editChar(c), {once:true}); location.hash = "party";
-  } else if (ed) editChar(c);
+  if (ed) editChar(c);
   else {
     // Retiring goes through the usual form. The character leaves the party when that's saved.
     resetRetForm(); S.retChar = c.id;
@@ -277,8 +279,8 @@ document.addEventListener("click", e => {
 });
 function editChar(c){
   S.charEditing = c.id; $("charName").value = c.name||""; $("charLevel").value = c.level||""; $("charPlayer").value = c.player||""; fillCharClass(c.cls); fillCharUser(c.uid); $("charActive").checked = c.status==="active";
-  $("charFormTitle").textContent = "Edit "+(c.name||"character"); $("charSave").textContent = "Save changes"; $("charCancel").hidden = false; $("charHint").hidden = true; $("charBox").open = true;
-  $("charBox").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"});
+  $("editTitle").textContent = "Edit "+(c.name||"character"); $("charSave").textContent = "Save changes"; $("charCancel").hidden = false; $("charHint").hidden = true;
+  $("editBox").append($("charForm")); $("editBox").hidden = false; renderSheet(); $("editTitle").focus(); // not a field, or a phone would open its keyboard over the form
 }
 
 // ---------- first visit ----------
@@ -339,7 +341,8 @@ for (const el of sheetTexts){
 }
 function renderSheet(prosLevel = levelOf(totals().pros)){
   const id = charHash();
-  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("itemSlot").value = $("goalSearch").value = ""; S.goalPicking = false; S.sheetId = id; }
+  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("itemSlot").value = $("goalSearch").value = ""; S.goalPicking = false; S.sheetId = id;
+    if (S.charEditing && S.charEditing!==id) resetCharForm(); } // leaving the page closes the form
   if (!id) return;
   const c = sheetChar();
   $("sheet").hidden = !c; $("sheetNone").hidden = !!c;
@@ -347,7 +350,7 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   if (!c) return;
   const s = Char.sheet(c, prosLevel), cls = findClass(c.cls);
   $("sheetHead").innerHTML = `${classBadge(c.cls)}<span class="grow1"><h2>${esc(c.name||"Unnamed")}</h2><div class="sub">${[c.cls, "level "+s.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired" ? "retired" : c.status==="away" && "not in the party now"].filter(Boolean).map(esc).join(" · ")}</div>${cls ? `<div class="sub">${[cls.hp && cls.hp[s.level-1] && cls.hp[s.level-1]+" hit points", cls.hand && "hand of "+cls.hand+" cards"].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</span>
-    <span class="row"><button class="x w" data-cedit="${esc(c.id)}">Edit</button>${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : ""}</span>`;
+    <span class="row">${S.charEditing===c.id ? "" : `<button class="x w" data-cedit="${esc(c.id)}">Edit</button>`}${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : ""}</span>`;
   $("xpVal").textContent = s.xp; $("xpBar").style.width = s.progress*100+"%";
   $("xpNext").textContent = s.next===null ? "Highest level" : s.earned ? `Level ${s.level+1} reached` : `${s.next-s.xp} to level ${s.level+1}`;
   $("levelUp").hidden = !(s.earned || s.byCity); $("levelUp").textContent = `Level up to ${s.level+1}`;

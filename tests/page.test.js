@@ -167,20 +167,23 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await go(owner, "party"); await until(owner, "#charList", /Moss <i>/);
   assert.match(await text(owner, "#charList"), /Wren\s+Tester · level 3 · played by Pat Player[\s\S]*Moss <i>\s+Tester · level 9 · played by Kim/);
   const char = (page, name) => page.locator("#charList li, #charAwayList li").filter({ hasText: name });
-  await char(owner, "Wren").locator("[data-cedit]").click(); assert.equal(await owner.inputValue("#charName"), "Wren");
-  await owner.fill("#charLevel", "4"); await owner.click("#charSave"); await until(player, "#charList", /Wren[\s\S]*level 4 · played by Pat Player/);
+  assert.equal(await owner.locator("#tab-party [data-cedit], #tab-party [data-cret]").count(), 0); // both are on the character's own page
+  const sheet = async name => { await go(owner, "party"); if (await owner.locator("#charAway").isVisible() && !await owner.locator("#charAwayList").isVisible()) await owner.click("#charAwayTitle"); await char(owner, name).locator("a").click(); await until(owner, "#sheetHead", new RegExp(name)); };
+  await sheet("Wren"); await owner.click("#sheetHead [data-cedit]"); assert.equal(await owner.inputValue("#charName"), "Wren"); await owner.locator("#tab-character #charForm").waitFor(); assert.equal(await owner.locator("#sheetHead [data-cedit]").count(), 0);
+  await owner.fill("#charLevel", "4"); await owner.click("#charSave"); await until(player, "#charList", /Wren[\s\S]*level 4 · played by Pat Player/); await until(owner, "#sheetHead", /level 4/); await owner.locator("#editBox").waitFor({ state: "hidden" });
+  await go(owner, "party");
   if (SHOTS) for (const colorScheme of ["dark", "light"]) {
     await owner.emulateMedia({ colorScheme }); await owner.evaluate(() => scrollTo(0, 0)); await owner.screenshot({ path: `${SHOTS}/characters-phone-${colorScheme}.png` });
     await owner.setViewportSize({ width: 1280, height: 900 }); await owner.click("#charFormTitle"); await owner.evaluate(() => scrollTo(0, 0)); await owner.screenshot({ path: `${SHOTS}/characters-desktop-${colorScheme}.png` });
     await owner.setViewportSize({ width: 390, height: 844 }); await owner.screenshot({ path: `${SHOTS}/characters-form-${colorScheme}.png` }); await owner.click("#charFormTitle");
   }
   // stepping out of the party, and retiring through the usual form
-  await char(owner, "Moss").locator("[data-cedit]").click(); await owner.uncheck("#charActive"); await owner.click("#charSave");
+  await sheet("Moss"); await owner.click("#sheetHead [data-cedit]"); await owner.uncheck("#charActive"); await owner.click("#charSave"); await until(owner, "#sheetHead", /not in the party now/); await go(owner, "party");
   await until(owner, "#charAwayTitle", /\(1\)/); assert.equal(await text(owner, "#charCount"), "1 active");
-  await char(owner, "Wren").locator("[data-cret]").click(); await owner.locator("#tab-retirements").waitFor();
+  await sheet("Wren"); await owner.click("#sheetHead [data-cret]"); await owner.locator("#tab-retirements").waitFor();
   assert.deepEqual([await owner.inputValue("#retName"), await owner.inputValue("#retPlayer"), await owner.inputValue("#retLevel")], ["Wren", "Pat Player", "4"]);
   await owner.uncheck("#retPros"); await owner.click("#retSave"); await until(owner, "#retList", /Wren/);
-  await go(owner, "party"); await until(owner, "#charAwayTitle", /\(2\)/); await owner.click("#charAwayTitle"); assert.match(await text(owner, "#charAwayList"), /Wren[\s\S]*retired/);
+  await go(owner, "party"); await until(owner, "#charAwayTitle", /\(2\)/); if (!await owner.locator("#charAwayList").isVisible()) await owner.click("#charAwayTitle"); assert.match(await text(owner, "#charAwayList"), /Wren[\s\S]*retired/);
 
   // the log shows all of it, names who edited, and can be filtered
   await go(owner, "party"); const note = owner.locator("#noteList li").filter({ hasText: "A note" });
@@ -372,9 +375,15 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   await p.locator("#goalCard").waitFor({ state: "hidden" }); await p.waitForTimeout(400); assert.equal(await p.inputValue("#goalSearch"), "Waters"); await p.click("[data-goalset]"); await until(p, "#goalCard", /puddles crossed\s*✓ 2 of 2/);
   await p.click('[data-goal="1+"]'); await until(p, "#goalCard", /This quest is fulfilled/); assert.equal(await p.locator("#goalDone").isVisible(), true); await p.reload(); await until(p, "#goalCard", /This quest is fulfilled/);
   await p.goto(p.url().replace(/#.*/, "#party")); await p.locator("#charList .badge i").first().waitFor(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/party-icons.png` }); await p.goBack(); await until(p, "#sheetHead", /Fern/);
-  await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
+  const own = p.url(); await p.click("#sheetHead [data-cedit]"); await p.locator("#editBox #charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); assert.equal(await p.evaluate(() => document.activeElement.id), "editTitle"); assert.equal(p.url(), own);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await p.emulateMedia({ colorScheme }); for (const [size, width] of [["phone", 390], ["desktop", 1280]]) { await p.setViewportSize({ width, height: 844 }); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(100); await p.screenshot({ path: `${SHOTS}/edit-${size}-${colorScheme}.png` }); } }
+  await p.setViewportSize({ width: 390, height: 844 }); await p.click("#charCancel"); await p.locator("#editBox").waitFor({ state: "hidden" }); assert.equal(await p.evaluate(() => "cedit" in document.activeElement.dataset), true);
+  // Leaving the page closes the form, and the Party page has its empty "add" form back.
+  await p.click("#sheetHead [data-cedit]"); await p.fill("#charName", "Unsaved"); await go(p, "party"); await p.click("#charFormTitle"); assert.deepEqual([await text(p, "#charFormTitle"), await p.inputValue("#charName"), await text(p, "#charSave")], ["Add a character", "", "Add character"]);
+  if (SHOTS) { await p.click("#charFormTitle"); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${SHOTS}/party-list.png` }); await p.click("#charFormTitle"); }
+  await p.click("#charFormTitle"); await p.goto(own); await until(p, "#sheetHead", /Fern/); assert.equal(await p.locator("#editBox").isVisible(), false);
   await go(p, "log"); await until(p, "#logList li", /Fern reached level 2[\s\S]*Olive Owner/);
-  await go(p, "party"); await p.locator("#charList li").filter({ hasText: "Fern" }).locator("[data-cret]").click();
+  await p.goto(own); await until(p, "#sheetHead", /Fern/); await p.click("#sheetHead [data-cret]"); await p.locator("#tab-retirements").waitFor();
   assert.deepEqual([await p.inputValue("#retPerks"), await p.inputValue("#retQuest")], ["3", "Test the <b> Waters"]); assert.equal(await p.isChecked("#retDone"), true);
   await p.evaluate(() => { location.hash = "character/gone"; }); await until(p, "#sheetNoneText", /isn't in the tracker/);
   assert.deepEqual(p.errors, []); await p.context().close();
