@@ -283,12 +283,17 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   await p.click("#extraDown"); await until(p, "#perkMarked", /1 more than earned/); await p.click("#extraUp");
   await boxes.nth(2).click(); await until(p, "#perkMarked", /1 left/); assert.deepEqual(await boxes.evaluateAll(l => l.map(b => b.checked)), [true, true, false]);
   // skills: starting cards are given, higher levels wait, one choice per level
-  await until(p, "#skillLeft", /1 left to choose/); assert.deepEqual(await p.locator("#skillList .grow1").allTextContents(), ["Test Jab", "Test Hop"]);
+  await until(p, "#skillLeft", /1 left to choose/); assert.deepEqual(await p.locator("#skillList .cardname").allTextContents(), ["Test Jab", "Test Hop"]);
   await p.click("#skillList li >> nth=1"); await until(p, "#skillLeft", /All chosen/); await p.click("#skillList li >> nth=0"); await until(p, "#skillLeft", /1 too many/); await p.click("#skillList li >> nth=0"); await until(p, "#skillLeft", /All chosen/);
   assert.deepEqual([await p.locator("#skillStartList li").count(), await p.locator("#skillLaterList li").count()], [2, 1]);
+  // Reading a card shows its halves apart and doesn't choose it. Cards from a file without texts have no button.
+  assert.equal(await p.locator("#skillList [data-read], #skillStartList [data-read]").count(), 1);
+  await p.click('#skillList [data-read="c13"]'); await until(p, "#skillList .cardtext", /Top\s*Attack 9 <b>\s*Range 8\s*7 experience\s*Initiative\s*60\s*Bottom\s*Move 9\s*Lost/i);
+  assert.deepEqual(await p.locator("#skillList .cardtext section h4").allTextContents(), ["Top", "Bottom"]); assert.equal(await p.locator("#skillList .hexes .t").count(), 2); assert.equal(await p.locator("#skillList .cardtext b b").count(), 0);
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.read), "c13"); await until(p, "#skillLeft", /All chosen/);
   // items: only what the city sells can be browsed; one copy can't be owned twice; gold stays the same
   await p.fill("#itemSearch", "secret"); await until(p, "#itemFound", /Nothing for sale matches/);
-  await p.fill("#itemSearch", "90"); await until(p, "#itemFound", /Test Secret Hat/); await p.click("[data-itemadd]"); await until(p, "#itemList", /090\s*Test Secret Hat\s*Head · 50 gold/);
+  await p.fill("#itemSearch", "90"); await until(p, "#itemFound", /Test Secret Hat/); assert.equal(await p.locator("#itemFound [data-read]").count(), 0); await p.click("[data-itemadd]"); await until(p, "#itemList", /090\s*Test Secret Hat\s*Head · 50 gold/);
   await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /Legs · 20 gold · 1 of 1 left/); await p.click("[data-itemadd]"); await until(p, "#itemFound", /all copies in use[\s\S]*Owned/);
   await until(p, "#itemCount", /^2$/); await p.click('[data-itemrm="90"]'); await until(p, "#itemCount", /^1$/); assert.equal(await text(p, "#charGold"), "25");
   // donations: the character pays, and both ways of undoing give the gold back
@@ -329,7 +334,7 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   }
   for (const w of [320, 390, 900, 1280]) { await p.setViewportSize({ width: w, height: 844 }); const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= w, `sheet is ${sw} wide at ${w}`); }
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); await until(p, "#skillLeft", /All chosen/); await until(p, "#itemList", /Test Boots/); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); await until(p, "#perkMarked", /1 left/);
+  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); await until(p, "#skillLeft", /All chosen/); await until(p, "#itemList", /Test Boots/); await p.click("#itemList [data-read]"); await until(p, "#itemList .cardtext", /Test your step\.\s*Spent after use/); await p.click("#itemList [data-read]"); await p.waitForFunction(() => !document.querySelector("#itemList .cardtext")); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); await until(p, "#perkMarked", /1 left/);
   await p.goto(p.url().replace(/#.*/, "#party")); await p.locator("#charList .badge i").first().waitFor(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/party-icons.png` }); await p.goBack(); await until(p, "#sheetHead", /Fern/);
   await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
   await go(p, "log"); await until(p, "#logList li", /Fern reached level 2[\s\S]*Olive Owner/);

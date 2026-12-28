@@ -189,4 +189,19 @@ label.row.sub{flex-wrap:nowrap}
 .ticks label{display:flex;flex:1;align-items:center;gap:12px;min-width:0;cursor:pointer}
 .ticks input{flex:none}
 .itembox{max-height:46vh}
+/* skill and item cards as text */
+.cardname{display:block}
+ul.list li:has(.cardtext){flex-wrap:wrap}
+button.read{color:var(--brass);min-height:36px}
+.cardtext{flex:0 0 100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
+.cardtext section{padding:10px 12px;display:grid;gap:8px}
+.cardtext h4{margin:0;font:700 12px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--brass)}
+.cardtext .init{display:flex;justify-content:center;align-items:baseline;gap:6px;padding:3px 12px;background:var(--brass-soft);font-size:13px}
+.cardtext .init b{font-size:18px;font-variant-numeric:tabular-nums}
+.cardtext .lines{display:grid;gap:3px;overflow-wrap:anywhere}
+.cardtext .main{font-weight:700}
+.cardtext .tags{display:flex;flex-wrap:wrap;gap:6px}
+.hexes{display:block;margin:3px 0;max-width:100%}
+.hexes path{stroke:var(--surface);stroke-width:1.5}
+.hexes .t{fill:var(--bad)} .hexes .a{fill:var(--muted)}
 #tab-character summary{cursor:pointer}

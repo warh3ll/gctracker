@@ -25,10 +25,11 @@ export const save = {
 const icon = btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 9L4.500 0 9 9z"/></svg>');
 export const classFile = {
   app: "gloomhaven-tracker-classes", format: 1,
-  items: [{ id: 1, name: "Test Boots", slot: "legs", cost: 20, count: 1, prosperity: 1 }, { id: 2, name: "Test Hat", slot: "head", cost: 30, count: 2, prosperity: 2 }, { id: 90, name: "Test Secret Hat", slot: "head", cost: 50, count: 1 }],
+  items: [{ id: 1, name: "Test Boots", slot: "legs", cost: 20, count: 1, prosperity: 1, text: { lines: [{ t: "Test your step.", d: 0 }], tags: ["Spent after use"] } }, { id: 2, name: "Test Hat", slot: "head", cost: 30, count: 2, prosperity: 2 }, { id: 90, name: "Test Secret Hat", slot: "head", cost: 50, count: 1 }],
   classes: [
     { id: "test-er", names: ["Tester", "Quality Person"], hand: 9, hp: [6, 7, 8, 9, 10, 11, 12, 13, 14], icon, perks: [{ text: "Remove two <b> cards", count: 1 }, { text: "Add one test card", count: 2 }],
-      cards: [{ id: 11, name: "Test Poke", level: 1, initiative: 20 }, { id: 12, name: "Test Trick", level: "X", initiative: 30 }, { id: 13, name: "Test Hop", level: 2, initiative: 60 }, { id: 14, name: "Test Jab", level: 2, initiative: 15 }, { id: 15, name: "Test Slam", level: 3, initiative: 80 }] },
+      cards: [{ id: 11, name: "Test Poke", level: 1, initiative: 20 }, { id: 12, name: "Test Trick", level: "X", initiative: 30 }, { id: 13, name: "Test Hop", level: 2, initiative: 60, text: {
+        top: { lines: [{ t: "Attack 9 <b>", d: 0 }, { t: "Range 8", d: 1 }, { hex: "0,1,a|1,0,t|1,1,t", d: 1 }], tags: ["7 experience"] }, bottom: { lines: [{ t: "Move 9", d: 0 }], tags: [], lost: 1 } } }, { id: 14, name: "Test Jab", level: 2, initiative: 15 }, { id: 15, name: "Test Slam", level: 3, initiative: 80 }] },
     { id: "checker", names: ["Checker"], hand: 8, hp: [5, 6, 7, 8, 9, 10, 11, 12, 13], icon, perks: [{ text: "Add one check card", count: 1 }], cards: [] }
   ]
 };

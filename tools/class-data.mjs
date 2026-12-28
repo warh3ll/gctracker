@@ -6,6 +6,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readClassFile } from "../js/perks.js";
+import { writer, GAP } from "./card-text.mjs";
 
 const SOURCE = "https://raw.githubusercontent.com/Lurkars/gloomhavensecretariat/", LIST = "https://api.github.com/repos/Lurkars/gloomhavensecretariat/";
 const WORDS = ["no", "one", "two", "three", "four", "five", "six"], cap = s => s[0].toUpperCase() + s.slice(1);
@@ -37,6 +38,9 @@ export function perkText(p) {
   return lead ? `${lead} and ${text}` : cap(text);
 }
 
+// The label files hold the same tree, with the texts of locked content in a second file.
+const merge = (a, b) => { for (const k in b) a[k] = a[k] && typeof a[k] === "object" && typeof b[k] === "object" ? merge(a[k], b[k]) : b[k]; return a; };
+
 async function build(folder) {
   const inside = relative(fileURLToPath(new URL("..", import.meta.url)), folder);
   if (!inside.startsWith("..") && !isAbsolute(inside)) throw new Error("Choose a folder outside this repository: the file must not be committed.");
@@ -44,16 +48,19 @@ async function build(folder) {
   const commit = (await get(LIST + "commits/main", "json")).sha, file = path => SOURCE + commit + "/" + path;
   const ids = (await get(LIST + "contents/data/gh/character?ref=" + commit, "json")).filter(f => f.type === "file" && f.name.endsWith(".json")).map(f => f.name.slice(0, -5));
   let names = {}; try { names = JSON.parse(await readFile(join(folder, "names.json"), "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  const [label, spoiler, app] = await Promise.all(["data/gh/label/en.json", "data/gh/label/spoiler/en.json", "src/assets/locales/en.json"].map(f => get(file(f), "json")));
+  const write = writer({ data: merge(label, spoiler), app });
   const classes = await Promise.all(ids.map(async id => {
     const [c, d, svg] = await Promise.all([get(file(`data/gh/character/${id}.json`), "json"), get(file(`data/gh/character/deck/${id}.json`), "json"), get(file(`src/assets/images/character/icons/gh-${id}.svg`), "text")]);
     return { id, names: [...new Set([...(names[id] || []), id.split("-").map(cap).join(" ")])], hand: c.handSize, hp: c.stats.map(s => s.health), icon: Buffer.from(svg).toString("base64"),
-      perks: c.perks.map(p => ({ text: perkText(p), count: p.count })), cards: d.abilities.map(a => ({ id: a.cardId, name: a.name, level: a.level, initiative: a.initiative })) };
+      perks: c.perks.map(p => ({ text: perkText(p), count: p.count })), cards: d.abilities.map(a => ({ id: a.cardId, name: a.name, level: a.level, initiative: a.initiative, text: write.card(a) })) };
   }));
-  const items = (await get(file("data/gh/items.json"), "json")).map(({ id, name, slot, cost, count, unlockProsperity }) => ({ id, name, slot, cost, count, prosperity: unlockProsperity }));
+  const items = (await get(file("data/gh/items.json"), "json")).map(i => ({ id: i.id, name: i.name, slot: i.slot, cost: i.cost, count: i.count, prosperity: i.unlockProsperity, text: write.item(i) }));
   const out = readClassFile({ app: "gloomhaven-tracker-classes", format: 1, source: "github.com/Lurkars/gloomhavensecretariat @ " + commit, classes, items });
   const path = join(folder, "gloomhaven-class-book-data.json"); // .gitignore blocks *book-data*.json too
   await writeFile(path, JSON.stringify(out));
-  console.log(`${path}\n${classes.length} classes, ${classes.reduce((n, c) => n + c.perks.length, 0)} perks, ${classes.reduce((n, c) => n + c.cards.length, 0)} cards, ${items.length} items, ${JSON.stringify(out).length} characters`);
+  const gaps = classes.reduce((n, c) => n + c.cards.filter(x => JSON.stringify(x.text).includes(GAP)).length, 0);
+  console.log(`${path}\n${classes.length} classes, ${classes.reduce((n, c) => n + c.perks.length, 0)} perks, ${classes.reduce((n, c) => n + c.cards.length, 0)} cards, ${items.length} items, ${JSON.stringify(out).length} characters. ${gaps} cards have text missing in the source.`);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!process.argv[2]) { console.error("Give a folder outside this repository."); process.exitCode = 1; }

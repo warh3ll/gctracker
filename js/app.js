@@ -341,7 +341,29 @@ $("perkList").addEventListener("change", e => {
   // One field per class, so a mark never touches another class's marks.
   saveChar(c.id, {["perkMarks."+cls.id]: Perks.setMark(c, cls, parseInt(e.target.dataset.perk,10), e.target.checked)}).then(ok => { if (!ok) renderSheet(); });
 });
-const cardText = x => `<span class="grow1">${esc(x.name)}</span><span class="meta">${Number.isInteger(x.level) ? "level "+x.level : esc(x.level)} · initiative ${esc(x.initiative)}</span>`;
+// The text of skill and item cards, opened with "Read". READING survives the redraw when someone else changes something.
+const READING = new Set();
+const readKey = (kind, id) => kind+id;
+const readButton = (key, x) => x.text ? `<button class="x read" data-read="${key}" aria-expanded="${READING.has(key)}" aria-label="Read ${esc(x.name)}">${READING.has(key)?"Close":"Read"}</button>` : "";
+// Rows are offset by half a hex. a = the character's own hex, t = a targeted hex.
+function hexes(hex){
+  const all = hex.split("|").map(h=>h.split(",")).map(([x,y,k])=>({x:+x*20+(y%2)*10+10, y:+y*17+11, k})), left = Math.min(...all.map(h=>h.x))-10, top = Math.min(...all.map(h=>h.y))-11;
+  const w = Math.max(...all.map(h=>h.x))+10-left, h = Math.max(...all.map(h=>h.y))+11-top, own = all.some(h=>h.k==="a"), n = all.filter(h=>h.k==="t").length;
+  return `<svg class="hexes" viewBox="${left} ${top} ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Area of ${n} ${n===1?"hex":"hexes"}${own?" next to the character":""}">${all.map(p=>`<path class="${p.k}" d="M${p.x} ${p.y-10}l9 5v10l-9 5l-9 -5v-10z"/>`).join("")}</svg>`;
+}
+const LOST = ["", "Lost", "Lost, can't be recovered"];
+const textLines = s => `<div class="lines">${s.lines.map(l=>`<div style="padding-left:${l.d*14}px"${l.d?"":` class="main"`}>${l.hex ? hexes(l.hex) : esc(l.t)}</div>`).join("")}</div>`
+  + (s.tags.length || s.lost ? `<div class="tags">${s.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join("")}${s.lost?`<span class="chip bad">${LOST[s.lost]}</span>`:""}</div>` : "");
+const skillText = x => !x.text || !READING.has(readKey("c",x.id)) ? "" : `<div class="cardtext"><section><h4>Top</h4>${textLines(x.text.top)}</section><div class="init"><span>Initiative</span> <b>${esc(x.initiative)}</b></div><section><h4>Bottom</h4>${textLines(x.text.bottom)}</section></div>`;
+const itemText = i => !i.text || !READING.has(readKey("i",i.id)) ? "" : `<div class="cardtext"><section>${textLines(i.text)}</section></div>`;
+const cardName = x => `<span class="grow1"><span class="cardname">${esc(x.name)}</span><span class="meta">${Number.isInteger(x.level) ? "Level "+x.level : "Level "+esc(x.level)} · initiative ${esc(x.initiative)}</span></span>`;
+$("sheet").addEventListener("click", e => {
+  const b = e.target.closest("[data-read]"), c = b && sheetChar(); if (!c) return;
+  const key = b.dataset.read, list = b.closest("ul").id;
+  if (!READING.delete(key)) READING.add(key);
+  renderSkills(c, Char.sheet(c)); renderItems(c);
+  const again = document.querySelector(`#${list} [data-read="${key}"]`); if (again) again.focus({preventScroll:true});
+});
 function renderSkills(c, s){
   const cls = findClass(c.cls), list = $("skillList");
   $("skillLeft").hidden = !cls;
@@ -353,9 +375,9 @@ function renderSkills(c, s){
   $("skillLeft").textContent = k.left<0 ? `${k.chosen} chosen, ${-k.left} too many` : k.left ? `${k.left} left to choose` : s.level===1 ? "Choose from level 2" : "All chosen";
   $("skillLeft").className = "chip" + (k.left<0 ? " bad" : "");
   const focus = document.activeElement && document.activeElement.dataset.card;
-  list.innerHTML = k.open.map(x=>`<li><label><input type="checkbox" data-card="${x.id}" ${k.owned.has(x.id)?"checked":""}>${cardText(x)}</label></li>`).join("") || `<li class="empty">Each new level gives one more card. The ones to choose from appear here.</li>`;
+  list.innerHTML = k.open.map(x=>`<li><label><input type="checkbox" data-card="${x.id}" ${k.owned.has(x.id)?"checked":""}>${cardName(x)}</label>${readButton(readKey("c",x.id),x)}${skillText(x)}</li>`).join("") || `<li class="empty">Each new level gives one more card. The ones to choose from appear here.</li>`;
   if (focus){ const el = list.querySelector(`[data-card="${focus}"]`); if (el) el.focus({preventScroll:true}); }
-  for (const [box, cards] of [["skillStart", k.start], ["skillLater", k.later]]){ $(box).hidden = !cards.length; $(box+"List").innerHTML = cards.map(x=>`<li>${cardText(x)}</li>`).join(""); }
+  for (const [box, cards] of [["skillStart", k.start], ["skillLater", k.later]]){ $(box).hidden = !cards.length; $(box+"List").innerHTML = cards.map(x=>`<li>${cardName(x)}${readButton(readKey("c",x.id),x)}${skillText(x)}</li>`).join(""); }
 }
 $("skillList").addEventListener("change", e => {
   const c = sheetChar(), cls = c && findClass(c.cls); if (!cls || !e.target.dataset.card) return;
@@ -367,11 +389,11 @@ function renderItems(c){
   const about = i => `<span class="num">${String(i.id).padStart(3,"0")}</span><span class="grow1"><div>${esc(i.name)}</div><div class="meta">${[Gear.SLOTS[i.slot]||i.slot, Gear.price(i, priceMod(rep))+" gold"].filter(Boolean).map(esc).join(" · ")}`;
   $("itemCount").textContent = mine.length || "";
   $("itemList").innerHTML = mine.sort((a,b)=>a-b).map(id=>{ const i = byId.get(id);
-    return `<li>${i ? about(i)+"</div></span>" : `<span class="num">${id}</span><span class="grow1">Item ${id}</span>`}<button class="x w" data-itemrm="${id}">Remove</button></li>`; }).join("") || `<li class="empty">No items yet.</li>`;
+    return `<li>${i ? about(i)+"</div></span>" : `<span class="num">${id}</span><span class="grow1">Item ${id}</span>`}${i ? readButton(readKey("i",id),i) : ""}<button class="x w" data-itemrm="${id}">Remove</button>${i ? itemText(i) : ""}</li>`; }).join("") || `<li class="empty">No items yet.</li>`;
   $("itemAdd").hidden = !all.length;
   const q = $("itemSearch").value, slot = $("itemSlot").value, found = Gear.findItems(all, q, slot, levelOf(pros));
   $("itemFound").innerHTML = found.map(i=>{ const used = Gear.inUse(i.id, S.chars), out = used>=i.count, has = mine.includes(i.id);
-    return `<li>${about(i)} · ${out ? "all copies in use" : `${i.count-used} of ${i.count} left`}</div></span>${has ? `<span class="got">✓ Owned</span>` : `<button class="b w" data-itemadd="${i.id}" ${out?"disabled":""}>Add</button>`}</li>`; }).join("")
+    return `<li>${about(i)} · ${out ? "all copies in use" : `${i.count-used} of ${i.count} left`}</div></span>${readButton(readKey("i",i.id),i)}${has ? `<span class="got">✓ Owned</span>` : `<button class="b w" data-itemadd="${i.id}" ${out?"disabled":""}>Add</button>`}${itemText(i)}</li>`; }).join("")
     || (q.trim() || slot ? `<li class="empty">Nothing for sale matches.</li>` : "");
 }
 $("itemSearch").addEventListener("input", () => { const c = sheetChar(); if (c) renderItems(c); });
