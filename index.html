@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Pirata+One&display=swap">
-<link rel="stylesheet" href="css/style.css?v=06cba0a684">
-<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=06cba0a684","./js/character.js":"./js/character.js?v=06cba0a684","./js/feed.js":"./js/feed.js?v=06cba0a684","./js/firebase-config.js":"./js/firebase-config.js?v=06cba0a684","./js/gear.js":"./js/gear.js?v=06cba0a684","./js/goals.js":"./js/goals.js?v=06cba0a684","./js/perks.js":"./js/perks.js?v=06cba0a684","./js/savecode.js":"./js/savecode.js?v=06cba0a684","./js/store.js":"./js/store.js?v=06cba0a684"}}</script>
-<script type="module" src="js/app.js?v=06cba0a684"></script>
+<link rel="stylesheet" href="css/style.css?v=def6564393">
+<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=def6564393","./js/character.js":"./js/character.js?v=def6564393","./js/feed.js":"./js/feed.js?v=def6564393","./js/firebase-config.js":"./js/firebase-config.js?v=def6564393","./js/gear.js":"./js/gear.js?v=def6564393","./js/goals.js":"./js/goals.js?v=def6564393","./js/perks.js":"./js/perks.js?v=def6564393","./js/savecode.js":"./js/savecode.js?v=def6564393","./js/store.js":"./js/store.js?v=def6564393"}}</script>
+<script type="module" src="js/app.js?v=def6564393"></script>
 </head>
 <body>
 <!-- Icons are drawn for this page; none come from the game. -->
@@ -35,10 +35,10 @@
 <aside id="sidebar" aria-label="Menu" hidden>
   <div class="brand">
     <div id="switch">
-      <button id="switchButton" type="button" aria-expanded="false" aria-controls="switchMenu"><span class="grow1"><span class="eyebrow">Gloomhaven</span><span id="switchName"></span></span><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
+      <button id="switchButton" type="button" aria-expanded="false" aria-controls="switchMenu"><span class="grow1"><span class="eyebrow" id="gameName">Gloomhaven</span><span id="switchName"></span></span><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
       <div id="switchMenu" hidden>
         <ul class="list" id="switchList" aria-label="Your parties"></ul>
-        <form id="partyNew"><label class="sub" for="partyNewName">Start another party</label><input id="partyNewName" maxlength="60" placeholder="Name of the party" autocomplete="off" required><button class="b" type="submit" id="partyNewSave">Create party</button><p class="sub">It starts empty, and only people you invite to it can see it.</p></form>
+        <form id="partyNew"><label class="sub" for="partyNewName">Start another party</label><select id="partyNewGame" aria-label="Game"><option value="gh">Gloomhaven</option><option value="jotl">Jaws of the Lion</option></select><input id="partyNewName" maxlength="60" placeholder="Name of the party" autocomplete="off" required><button class="b" type="submit" id="partyNewSave">Create party</button><p class="sub">It starts empty, and only people you invite to it can see it.</p></form>
         <p class="sub" id="switchNote" hidden>More parties aren't switched on yet. The tracker's owner needs to publish the new database rules in Firebase.</p>
       </div>
     </div>
@@ -46,10 +46,10 @@
   <nav id="pages" aria-label="Pages">
     <a href="#home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
     <a href="#party"><svg class="ic" aria-hidden="true"><use href="#i-party"/></svg>Party</a>
-    <a href="#achievements"><svg class="ic" aria-hidden="true"><use href="#i-achievements"/></svg>Achievements</a>
+    <a href="#achievements" data-gh><svg class="ic" aria-hidden="true"><use href="#i-achievements"/></svg>Achievements</a>
     <a href="#scenarios"><svg class="ic" aria-hidden="true"><use href="#i-scenarios"/></svg>Scenarios</a>
     <a href="#setup"><svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup</a>
-    <a href="#retirements"><svg class="ic" aria-hidden="true"><use href="#i-retirements"/></svg>Retirements</a>
+    <a href="#retirements" data-gh><svg class="ic" aria-hidden="true"><use href="#i-retirements"/></svg>Retirements</a>
     <a href="#log"><svg class="ic" aria-hidden="true"><use href="#i-log"/></svg>Log</a>
     <a href="#data"><svg class="ic" aria-hidden="true"><use href="#i-data"/></svg>Data</a>
   </nav>
@@ -97,7 +97,7 @@
     <div class="row"><button class="b" type="button" id="welcomeAdd">Add a new character</button><button class="x" type="button" id="welcomeSkip">Skip for now</button></div>
   </div>
   <div class="panel" id="homeScenario"></div>
-  <div class="tiles">
+  <div class="tiles" data-gh>
     <a class="panel tile" href="#party">
       <h3>Reputation</h3>
       <span class="big" id="homeRep"></span>
@@ -142,7 +142,7 @@
     </form>
   </details>
 
-  <div class="panel">
+  <div class="panel" data-gh>
     <div class="spread"><h3>Reputation</h3><span id="repMod" class="chip">Shop prices unchanged</span></div>
     <div class="spread"><span class="big" id="repVal">0</span><span class="sub">Range −20 to +20</span></div>
     <div>
@@ -160,7 +160,7 @@
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" data-gh>
     <div class="spread"><h3>City prosperity</h3><span class="chip" id="prosNext"></span></div>
     <div class="spread"><span class="big" id="prosLvl">Level 1</span><span class="sub" id="prosChecks">0 of 64 checks</span></div>
     <div class="pros" id="prosTrack" aria-hidden="true"></div>
@@ -171,7 +171,7 @@
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" data-gh>
     <div class="spread"><h3>Sanctuary donations</h3><span class="chip" id="goldNote"></span></div>
     <div class="spread"><span class="big" id="goldVal">0 gold</span></div>
     <div class="row w" id="donorRow">
@@ -244,7 +244,7 @@
     <div class="panel">
       <div class="spread"><h3>Perks earned</h3><span class="meta" id="perkFrom"></span></div>
       <span class="big" id="perkTotal"></span>
-      <div class="row"><button class="b step" type="button" id="extraDown" aria-label="1 fewer perk from retirements">−1</button><button class="b step" type="button" id="extraUp" aria-label="1 more perk from retirements">+1</button><span class="sub grow1">From this player's earlier retirements: <b id="extraVal"></b></span></div>
+      <div class="row"><button class="b step" type="button" id="extraDown" aria-label="1 fewer extra perk">−1</button><button class="b step" type="button" id="extraUp" aria-label="1 more extra perk">+1</button><span class="sub grow1"><span data-gh>From this player's earlier retirements:</span><span data-jotl>Extra perks, for example a scenario reward:</span> <b id="extraVal"></b></span></div>
       <div class="spread"><h3>Perk list</h3><span class="chip" id="perkMarked"></span></div>
       <ul class="list" id="perkList"></ul>
     </div>
@@ -264,11 +264,12 @@
           <div class="seg" id="itemSlots" role="group" aria-label="Item slot"></div>
           <input id="itemSearch" type="search" placeholder="Search by name or number" aria-label="Search for an item" autocomplete="off">
           <div class="scrollbox shopbox"><ul class="list" id="itemFound"></ul></div>
-          <p class="sub" style="margin:0">Prices include the reputation change. Adding or removing an item doesn't change the character's gold. For an item from a chest or a quest, type its whole number or its full name.</p>
+          <p class="sub" style="margin:0"><span data-gh>Prices include the reputation change.</span> Adding or removing an item doesn't change the character's gold. For an item from a chest, an event or a quest, type its whole number or its full name.</p>
         </div>
       </div>
     </div>
     <div class="panel">
+      <div class="split1" style="gap:14px" data-gh>
       <div class="spread"><h3>Personal quest</h3><span class="chip good" id="goalDone" hidden>Fulfilled</span></div>
       <div id="goalCard" class="split1" style="gap:8px" hidden></div>
       <div id="goalPick" class="split1" style="gap:6px" hidden>
@@ -277,6 +278,7 @@
         <div class="row" id="goalPickEnd" hidden><button class="x" type="button" id="goalKeep">Cancel</button><button class="x" type="button" id="goalNone">No quest</button></div>
       </div>
       <input data-field="quest" id="sheetQuest" maxlength="200" autocomplete="off" aria-label="Notes on the personal quest" placeholder="Notes on the quest">
+      </div>
       <h3>Notes</h3>
       <textarea data-field="notes" id="sheetNotes" maxlength="8000" aria-label="Character notes" placeholder="Plans, reminders, anything else"></textarea>
       <p class="sub" style="margin:0">Saved when you leave the field. The whole party can read this.</p>
@@ -324,7 +326,7 @@
     <div class="row">
       <input class="grow" id="scenSearch" type="search" placeholder="Number or name" aria-label="Search scenarios">
       <select id="scenType" aria-label="Scenario type">
-        <option value="all">All types</option><option>Campaign</option><option>Personal</option><option>Random</option><option>Sealed</option><option>City</option><option>Road</option>
+        <option value="all">All types</option><option>Campaign</option><option>Personal</option><option data-gh>Random</option><option data-gh>Sealed</option><option>City</option><option data-gh>Road</option>
       </select>
     </div>
     <div class="seg" id="scenFilter" role="group" aria-label="Show">
@@ -343,7 +345,8 @@
     <div class="row"><span class="sub">Players</span><div class="seg" id="suPlayers" role="group" aria-label="Number of players"><button data-p="2">2</button><button data-p="3">3</button><button data-p="4">4</button></div></div>
   </div>
   <div id="suOut"></div>
-  <p class="sub" style="margin-top:10px">Monster counts are read from the hex markings in the scenario book (white is normal, yellow is elite, black is no monster). They cover the whole scenario, including later rooms and anything revealed by doors. Check the book for special rules.</p>
+  <p class="sub" style="margin-top:10px" data-jotl>Monster counts cover the whole scenario, including rooms you haven't opened yet. Follow the scenario book for when to place them, and for special rules.</p>
+  <p class="sub" style="margin-top:10px" data-gh>Monster counts are read from the hex markings in the scenario book (white is normal, yellow is elite, black is no monster). They cover the whole scenario, including later rooms and anything revealed by doors. Check the book for special rules.</p>
 </section>
 
 <!-- RETIREMENTS -->
@@ -403,12 +406,17 @@
     </div>
   </div>
   <div class="panel" id="bookPanel" hidden>
+    <div class="split1" style="gap:14px" data-gh>
     <h3>Book data</h3>
     <p class="sub" style="margin:0" id="bookState"></p>
     <input type="file" id="bookFile" accept=".json,application/json" aria-label="Load the book data file">
     <h3>Class data</h3>
     <p class="sub" style="margin:0" id="classState"></p>
     <input type="file" id="classFile" accept=".json,application/json" aria-label="Load the class data file">
+    </div>
+    <h3>Jaws of the Lion</h3>
+    <p class="sub" style="margin:0" id="jotlState"></p>
+    <input type="file" id="jotlFile" accept=".json,application/json" aria-label="Load the Jaws of the Lion file">
   </div>
 </section>
 </div>

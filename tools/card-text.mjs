@@ -38,7 +38,7 @@ export function writer(labels) {
     if (v === undefined) throw new Error("unknown label " + key);
     return text(String(v).replace(/\{(\d)\}/g, (_, n) => args[n] ?? ""));
   }
-  const text = s => String(s).replace(/<br\s*\/?>/g, " ").replace(/%([^%]+)%/g, (_, k) => label(k)).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").replace(/ ([.,:;])/g, "$1")
+  const text = s => String(s).replace(/<br\s*\/?>/g, " ").replace(/%([^%]+)%/g, (_, k) => label(k)).replace(/<[^>]*>/g, "").replace(/&mdash;/g, "—").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").replace(/ ([.,:;])/g, "$1")
     .replace(/\badd target target\b/gi, "Add Target").replace(/\b([A-Za-z]{3,}) \1\b/g, "$1").trim(); // an icon followed by its own name
 
   function value(a) {
@@ -51,7 +51,7 @@ export function writer(labels) {
   function phrase(a) {
     if (PLAIN.has(a.type)) return value(a);
     switch (a.type) {
-      case "custom": return text(a.value);
+      case "custom": case "hint": return text(a.value); // a hint explains the actions above it, on the cards for the first scenarios
       case "condition": { const [c, n] = String(a.value).split(":"); return cap(c) + (n ? " " + n : ""); }
       case "sufferDamage": return `Suffer ${a.value} damage`;
       case "specialTarget": { const [k, ...args] = String(a.value).split(":"); return k === "self" ? "Self" : label(["game.specialTarget." + k, ...args].join(":")); }
@@ -126,6 +126,7 @@ export function writer(labels) {
   // Requirements the tracker can count from what it already holds get a "from".
   const FROM = { gold: ["gold", "Gold owned"], donatedGold: ["donated"], exhaustedSelf: [undefined, "Times exhausted"] };
   return {
+    words: text,
     quest: q => ({ id: Number(q.cardId), name: text(find(labels.data, ["personalQuest", "gh", q.cardId])), ...(q.unlockCharacter && { box: q.unlockCharacter }), ...(q.openEnvelope && { envelope: q.openEnvelope }),
       goals: q.requirements.map(r => {
         const [kind, arg] = (r.autotrack || "").split(":"), [from, own] = kind === "itemType" ? ["slots:" + arg] : FROM[kind] || [];

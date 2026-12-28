@@ -10,19 +10,23 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false, itemPicking:false, itemSlot:"", party:"", parties:[], partiesOff:false, keeper:false };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false, itemPicking:false, itemSlot:"", party:"", parties:[], partiesOff:false, keeper:false, game:"gh" };
 // S.party: "" for the first party, otherwise the id of the open one. S.owner runs the open party; S.keeper runs the whole tracker.
+// S.game: "gh" or "jotl". Elements marked data-gh or data-jotl only show for that game (style.css).
+const GAME = { gh:"Gloomhaven", jotl:"Jaws of the Lion" }, jotl = () => S.game==="jotl";
+const NOT_IN_JOTL = { pages:["achievements","retirements"], log:["rep","pros","gold","achievement","retirement","town"] };
 const names = {}; // author id -> name
 let db = null, store = null; // db reaches the open party only; root, further down, what all parties share
 
 // ---------- book data ----------
 // Scenarios, achievements, setup lists and pictures come from the private database, not from this public code.
 let SCEN = [], UNLOCKS = {}, REQS = {}, LAST_CAMPAIGN = 0, CHOOSER = 0, BOOK = [], SETUP = {}, TR = [], CLASSES = [], ICONS = {};
-let SRC = {}, SC_BY = {}, SC_AW = {}, SC_LOST = {}, ACH_NAME = new Map();
+let SRC = {}, BLOCKED_BY = {}, SC_BY = {}, SC_AW = {}, SC_LOST = {}, ACH_NAME = new Map();
 function applyBook(b){
   SCEN = b.scenarios; UNLOCKS = b.unlocks; REQS = b.requirements; LAST_CAMPAIGN = b.lastCampaign; CHOOSER = b.chooser;
   BOOK = b.achievements; SETUP = b.setup; TR = b.townRecords; CLASSES = b.classes;
   SRC = {}; for (const s in UNLOCKS) for (const t of UNLOCKS[s]) (SRC[t] = SRC[t] || []).push(+s);
+  BLOCKED_BY = {}; for (const s in b.blocks || {}) for (const t of b.blocks[s]) (BLOCKED_BY[t] = BLOCKED_BY[t] || []).push(+s);
   SC_BY = Object.fromEntries(SCEN.map(r => [r[0], r]));
   ({ AW: SC_AW, LOST: SC_LOST } = buildAwards(BOOK));
   ACH_NAME = new Map(BOOK.map(a => [achKey(a[1], a[0]), a[0]]));
@@ -91,7 +95,7 @@ function render(){
   const pn=$("partyName"); if (document.activeElement!==pn) pn.value = (S.info && S.info.name) || "";
   renderParties();
   const loading = !ready() && db;
-  $("status").textContent = loading ? "Opening the ledger…" : `${Object.values(S.res).filter(r=>r.done).length} scenarios completed · ${S.ach.length} achievements · ${S.ret.length} retired · ${S.notes.length} notes`;
+  $("status").textContent = loading ? "Opening the ledger…" : `${Object.values(S.res).filter(r=>r.done).length} scenarios completed · ${jotl() ? "" : `${S.ach.length} achievements · ${S.ret.length} retired · `}${S.notes.length} notes`;
 
   // reputation
   $("repVal").textContent = (rep>0?"+":"")+rep;
@@ -183,7 +187,7 @@ const byline = id => id ? who(id) : NOBODY;
 const whenFull = ms => { if (!ms) return "Date not recorded"; const d = new Date(ms);
   return d.toLocaleString(undefined, {day:"numeric", month:"short", ...(d.getFullYear()===new Date().getFullYear() ? {} : {year:"numeric"}), hour:"2-digit", minute:"2-digit"}); };
 const allUpdates = () => updates({ ledger:S.ledger, achievements:S.ach, progress:S.progList, retirements:S.ret, townrecords:S.tr, notes:S.notes, characters:S.chars, info:S.info }, n => SC_BY[n] ? `Scenario ${n}, ${SC_BY[n][1]}` : `Scenario ${n}`);
-$("logKind").innerHTML += Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+$("logKind").innerHTML += Object.entries(KINDS).map(([k,v])=>`<option value="${k}" ${NOT_IN_JOTL.log.includes(k)?"data-gh":""}>${v}</option>`).join("");
 const updateRow = (u, time, action="") => `<li>${u.delta===undefined
     ? `<span class="delta"><svg class="ic" aria-hidden="true"><use href="#i-${LOG_ICON[u.kind]||"log"}"/></svg></span>`
     : `<span class="delta ${u.delta>0?"up":"down"}">${u.delta>0?"+":"−"}${Math.abs(u.delta)}</span>`}
@@ -211,14 +215,15 @@ $("logWho").addEventListener("change",renderLog);
 // {name, cls, level, uid (account, or null), player (typed name, used without an account), status: active | away | retired}
 let CLASS_FILE = null, findClass = Perks.classFinder(null);
 const iconStyle = document.head.appendChild(document.createElement("style")); // each icon once, however often it's shown
-function applyClasses(text){
-  try { CLASS_FILE = text ? Perks.readClassFile(JSON.parse(text)) : null; } catch(e){ CLASS_FILE = null; }
+function applyClasses(file){
+  try { CLASS_FILE = file ? Perks.readClassFile(file) : null; } catch(e){ CLASS_FILE = null; }
   findClass = Perks.classFinder(CLASS_FILE);
   iconStyle.textContent = (CLASS_FILE ? CLASS_FILE.classes : []).filter(c=>c.icon).map(c=>`.ci-${c.id}{--icon:url("data:image/svg+xml;base64,${c.icon}")}`).join("\n");
   fillCharClass($("charClass").value);
 }
 const classBadge = name => { const c = findClass(name);
   return `<span class="badge" aria-hidden="true">${c && c.icon ? `<i class="ci-${c.id}"></i>` : esc((Array.from(name||"")[0]||"?").toUpperCase())}</span>`; };
+const dataFile = () => jotl() ? "Jaws of the Lion file" : "class data file";
 const playerOf = c => c.uid ? who(c.uid) : c.player || "";
 function fillCharClass(value){
   const all = CLASSES.length ? CLASSES : CLASS_FILE ? CLASS_FILE.classes.map(c=>c.names[0]||c.id).sort() : [];
@@ -243,7 +248,7 @@ function renderChars(prosLevel){
     : S.loaded.has("characters") ? "No characters yet. Add the ones you're playing now." : "Loading…"}</li>`;
   $("charCount").textContent = active.length ? `${active.length} active` : "";
   $("charAway").hidden = !away.length; $("charAwayTitle").textContent = `Not in the party now (${away.length})`; $("charAwayList").innerHTML = away.map(row).join("");
-  $("charHint").textContent = `New characters can start at up to level ${prosLevel}, the city's prosperity level.`;
+  $("charHint").textContent = jotl() ? "" : `New characters can start at up to level ${prosLevel}, the city's prosperity level.`;
   fillCharUser($("charUser").value);
 }
 // One form adds characters on the Party page and edits them on their own page.
@@ -352,7 +357,7 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   if (!c) return;
   const s = Char.sheet(c, prosLevel), cls = findClass(c.cls);
   $("sheetHead").innerHTML = `${classBadge(c.cls)}<span class="grow1"><h2>${esc(c.name||"Unnamed")}</h2><div class="sub">${[c.cls, "level "+s.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired" ? "retired" : c.status==="away" && "not in the party now"].filter(Boolean).map(esc).join(" · ")}</div>${cls ? `<div class="sub">${[cls.hp && cls.hp[s.level-1] && cls.hp[s.level-1]+" hit points", cls.hand && "hand of "+cls.hand+" cards"].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</span>
-    <span class="row">${S.charEditing===c.id ? "" : `<button class="x w" data-cedit="${esc(c.id)}">Edit</button>`}${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : ""}</span>`;
+    <span class="row">${S.charEditing===c.id ? "" : `<button class="x w" data-cedit="${esc(c.id)}">Edit</button>`}${c.status==="active" && !jotl() ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : ""}</span>`;
   $("xpVal").textContent = s.xp; $("xpBar").style.width = s.progress*100+"%";
   $("xpNext").textContent = s.next===null ? "Highest level" : s.earned ? `Level ${s.level+1} reached` : `${s.next-s.xp} to level ${s.level+1}`;
   $("levelUp").hidden = !(s.earned || s.byCity); $("levelUp").textContent = `Level up to ${s.level+1}`;
@@ -360,13 +365,13 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   $("levelNote").textContent = s.byCity ? `Allowed because the city is at prosperity level ${prosLevel}. Experience rises to ${s.next}.` : "Do this in town, between scenarios.";
   $("xpLess").disabled = s.xp<=s.floor;
   $("charGold").textContent = s.gold; $("goldLess").disabled = s.gold<=0;
-  $("goldStart").hidden = c.gold!==undefined; $("goldStart").textContent = `A new level ${s.level} character starts with ${s.startGold} gold.`;
+  $("goldStart").hidden = c.gold!==undefined || jotl(); $("goldStart").textContent = `A new level ${s.level} character starts with ${s.startGold} gold.`;
   $("checkTrack").innerHTML = Array.from({length:6}, (_,g) => `<span class="lvl">${[0,1,2].map(k=>`<i class="${g*3+k<s.checks?"on":""}"></i>`).join("")}</span>`).join("");
   $("checkVal").textContent = `${s.checks} of ${Char.MAX_CHECKS} checkmarks`;
   $("checkNext").textContent = s.checks>=Char.MAX_CHECKS ? "All perks earned" : `${3-s.checks%3} to the next perk`;
   $("checkDown").disabled = s.checks<=0; $("checkUp").disabled = s.checks>=Char.MAX_CHECKS;
   $("perkTotal").textContent = s.perks.total; $("extraVal").textContent = s.extra; $("extraDown").disabled = s.extra<=0;
-  $("perkFrom").textContent = `${s.perks.level} from levels · ${s.perks.goals} from battle goals · ${s.perks.extra} from retirements`;
+  $("perkFrom").textContent = `${s.perks.level} from levels · ${s.perks.goals} from battle goals · ${s.perks.extra} ${jotl() ? "extra" : "from retirements"}`;
   renderPerks(c, s); renderSkills(c, s); renderItems(c); renderGoal(c);
   for (const el of sheetTexts) if (!el.dataset.dirty && document.activeElement!==el) el.value = c[el.dataset.field] || "";
 }
@@ -374,7 +379,7 @@ function renderPerks(c, s){
   const cls = findClass(c.cls), list = $("perkList");
   $("perkMarked").hidden = !cls;
   if (!cls){
-    list.innerHTML = `<li class="empty">${CLASS_FILE ? (c.cls ? `There's no perk list for “${esc(c.cls)}”.` : "Choose this character's class to see its perks.") : S.keeper ? "Load the class data file on the Data page to see this class's perks." : "The tracker's owner hasn't loaded the class data yet."}</li>`;
+    list.innerHTML = `<li class="empty">${CLASS_FILE ? (c.cls ? `There's no perk list for “${esc(c.cls)}”.` : "Choose this character's class to see its perks.") : S.keeper ? `Load the ${dataFile()} on the Data page to see this class's perks.` : "The tracker's owner hasn't loaded the class data yet."}</li>`;
     return;
   }
   const m = Perks.marks(c, cls), used = m.reduce((a,b)=>a+b,0), over = used - s.perks.total;
@@ -416,7 +421,7 @@ function renderSkills(c, s){
   const cls = findClass(c.cls), list = $("skillList");
   $("skillLeft").hidden = !cls;
   if (!cls || !(cls.cards||[]).length){
-    list.innerHTML = `<li class="empty">${!CLASS_FILE ? S.keeper ? "Load the class data file on the Data page to see this class's cards." : "The tracker's owner hasn't loaded the class data yet." : c.cls ? `There are no cards for “${esc(c.cls)}”.` : "Choose this character's class to see its cards."}</li>`;
+    list.innerHTML = `<li class="empty">${!CLASS_FILE ? S.keeper ? `Load the ${dataFile()} on the Data page to see this class's cards.` : "The tracker's owner hasn't loaded the class data yet." : c.cls ? `There are no cards for “${esc(c.cls)}”.` : "Choose this character's class to see its cards."}</li>`;
     $("skillLeft").hidden = $("skillStart").hidden = $("skillLater").hidden = true; return;
   }
   const k = Gear.skills(c, cls, s.level);
@@ -434,17 +439,17 @@ $("skillList").addEventListener("change", e => {
 $("itemSlots").innerHTML = [["","All"], ...Object.entries(Gear.SLOTS)].map(([k,v])=>`<button type="button" data-slot="${k}">${v}</button>`).join("");
 function renderItems(c){
   const all = CLASS_FILE && CLASS_FILE.items || [], {rep, pros} = totals(), mine = Gear.itemsOf(c), byId = new Map(all.map(i=>[i.id,i]));
-  const about = i => `<span class="num">${String(i.id).padStart(3,"0")}</span><span class="grow1"><div>${esc(i.name)}</div><div class="meta">${[Gear.SLOTS[i.slot]||i.slot, Gear.price(i, priceMod(rep))+" gold"].filter(Boolean).map(esc).join(" · ")}`;
+  const about = i => `<span class="num">${String(i.id).padStart(3,"0")}</span><span class="grow1"><div>${esc(i.name)}</div><div class="meta">${[Gear.SLOTS[i.slot]||i.slot, Gear.price(i, jotl() ? 0 : priceMod(rep))+" gold"].filter(Boolean).map(esc).join(" · ")}`;
   $("itemCount").textContent = mine.length || "";
   $("itemList").innerHTML = mine.sort((a,b)=>a-b).map(id=>{ const i = byId.get(id);
     return `<li>${i ? about(i)+"</div></span>" : `<span class="num">${id}</span><span class="grow1">Item ${id}</span>`}${i ? readButton(readKey("i",id),i) : ""}<button class="x w" data-itemrm="${id}">Remove</button>${i ? itemText(i) : ""}</li>`; }).join("") || `<li class="empty">No items yet.</li>`;
   $("itemAdd").hidden = !all.length;
   $("itemPick").textContent = S.itemPicking ? "Done adding" : "Add items"; $("itemPick").setAttribute("aria-expanded", String(S.itemPicking)); $("itemPicker").hidden = !S.itemPicking;
   if (!S.itemPicking) return;
-  const q = $("itemSearch").value, slot = S.itemSlot, city = levelOf(pros), sale = Gear.forSale(all, city).length;
-  $("itemShop").textContent = `The city sells ${sale} items at prosperity level ${city}.`;
+  const q = $("itemSearch").value, slot = S.itemSlot, city = jotl() ? new Set(S.progList.filter(p=>p.done).map(p=>+p.id)) : levelOf(pros), sale = Gear.forSale(all, city).length;
+  $("itemShop").textContent = !jotl() ? `The city sells ${sale} items at prosperity level ${city}.` : sale ? `The city sells ${sale} items now. Completing scenarios adds more.` : "The shop isn't open yet. Completing scenarios opens it.";
   document.querySelectorAll("#itemSlots button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.slot === slot)));
-  const shelf = g => `<li class="shelf">${g.level ? `Prosperity level ${g.level}` : g.found ? "Found by the party" : "Not sold by the city"}</li>`;
+  const shelf = g => `<li class="shelf">${g.level ? jotl() ? `Since scenario ${g.level}` : `Prosperity level ${g.level}` : g.found ? "Found by the party" : "Not sold by the city"}</li>`;
   $("itemFound").innerHTML = Gear.shop(all, q, slot, city, S.chars).map(g => shelf(g) + g.items.map(i=>{ const used = Gear.inUse(i.id, S.chars), out = used>=i.count, has = mine.includes(i.id);
     return `<li>${about(i)} · ${out ? "all copies in use" : `${i.count-used} of ${i.count} left`}</div></span>${readButton(readKey("i",i.id),i)}${has ? `<span class="got">✓ Owned</span>` : `<button class="b w" data-itemadd="${i.id}" ${out?"disabled":""}>Add</button>`}${itemText(i)}</li>`; }).join("")).join("")
     || `<li class="empty">${q.trim() ? "Nothing the city sells matches. For an item you found, type its whole number or its full name." : "The city doesn't sell anything here yet."}</li>`;
@@ -555,7 +560,7 @@ function renderHome(rep, pros){
   $("homeFeed").innerHTML = allUpdates().slice(0,12).map(u=>{
     const d = dayName(u.at), head = d===day ? "" : `<li class="grp">${d}</li>`; day = d;
     return head + updateRow(u, u.at ? new Date(u.at).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"}) : "");
-  }).join("") || `<li class="empty">${loading ? "Loading…" : "Nothing yet. Completed scenarios, reputation changes, notes and more show up here as the party plays."}</li>`;
+  }).join("") || `<li class="empty">${loading ? "Loading…" : "Nothing yet. Completed scenarios, notes and more show up here as the party plays."}</li>`;
 }
 
 // ---------- Setup ----------
@@ -565,7 +570,7 @@ try{ suP=parseInt(localStorage.getItem("gh-players"),10)||3; }catch(e){}
 const nameOfScen=n=>{ const r=SCEN.find(x=>x[0]===n); return r?r[1]:""; };
 function fillSuSelect(){
   const sel=$("suScen"); if(sel.options.length) return;
-  sel.innerHTML=SCEN.map(r=>`<option value="${r[0]}">#${r[0]} ${esc(r[1])} (${esc(r[2])})</option>`).join("");
+  sel.innerHTML=SCEN.map(r=>`<option value="${r[0]}">#${r[0]} ${esc(r[1])}${r[2] ? ` (${esc(r[2])})` : ""}</option>`).join("");
 }
 function renderSetup(){
   fillSuSelect();
@@ -609,7 +614,7 @@ document.addEventListener("change",e=>{ const c=e.target.closest("input[data-suk
 // ---------- Town Records book ----------
 // Each entry: printed pages, what lets you start reading it (from the previous STOP line), what it unlocks.
 const trRead = i => S.tr.some(d => d.id === "e"+(i+1) && d.read);
-const scenName = n => { const r = SCEN.find(x => x[0] === n); return r ? `Scenario ${n}, ${r[1]} (${r[2]})` : `Scenario ${n}`; };
+const scenName = n => { const r = SCEN.find(x => x[0] === n); return r ? `Scenario ${n}, ${r[1]}${r[2] ? ` (${r[2]})` : ""}` : `Scenario ${n}`; };
 function trNeed(req, pros){
   const lvl = levelOf(pros);
   if (req.ret) return {ok: S.ret.length >= req.ret, text: "Record your first retired character"};
@@ -741,8 +746,9 @@ function evaluate(prog, manual, AW, LOST){
       const ok = c.want ? (c.mode === "all" ? have.every(h => h >= c.min) : have.some(h => h >= c.min)) : have.every(h => h === 0);
       if (!ok){ unmet = {c, have}; break; }
     }
-    const avail = unlocked && !unmet;
-    out[n] = {unlocked, unmet, avail, done: done(n), state: done(n) ? "completed" : avail ? "available" : unlocked ? "blocked" : "locked"};
+    const instead = done(n) ? undefined : (BLOCKED_BY[n] || []).find(done); // playing one of two scenarios closes the other
+    const avail = unlocked && !unmet && !instead;
+    out[n] = {unlocked, unmet, instead, avail, done: done(n), state: done(n) ? "completed" : avail ? "available" : unlocked ? "blocked" : "locked"};
   }
   return out;
 }
@@ -770,7 +776,7 @@ function scRow(n, compact){
   const cls = {completed:"good", available:"", blocked:"bad", locked:"mute"}[st.state];
   let why = "";
   if (st.state === "completed") why = [pg.doneAt ? when(pg.doneAt) : "", pg.by ? who(pg.by) : ""].filter(Boolean).join(" · ");
-  else if (st.state === "blocked") why = unmetText(st.unmet);
+  else if (st.state === "blocked") why = st.instead ? `Closed when #${st.instead} was completed` : unmetText(st.unmet);
   else if (st.state === "locked") why = SRC[n] ? "Opens after " + SRC[n].map(s => s === CHOOSER ? `#${s} (if chosen)` : "#" + s).join(" or ") : "Switch on Unlocked when the game opens it";
   else if (n === 1) why = "Start of the campaign";
   else if (SRC[n]) why = "Opened by " + SRC[n].filter(s => S.res[s] && S.res[s].done).map(s => "#" + s).join(", ");
@@ -795,7 +801,7 @@ function scRow(n, compact){
   if (MANUAL(n)) act += `<label class="tog w"><input type="checkbox" data-unlock="${n}" ${pg.unlocked ? "checked" : ""}> Unlocked</label>`;
   return `<li class="scn ${st.state}"><span class="sn">${n}</span><span class="grow1">
     <div class="nm">${esc(r[1])}</div>
-    <div class="meta">${esc(r[2])} · ${esc(r[3])}</div>
+    <div class="meta">${[r[2], r[3]].filter(Boolean).map(esc).join(" · ")}</div>
     <div class="meta"><span class="pill ${cls}">${label}</span>${esc(why)}</div>${extra}</span><span class="act">${act}</span></li>`;
 }
 function renderScen(){
@@ -853,7 +859,7 @@ function showPage(name){
   document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-"+name);
 }
 const MOVED = { notes: "party" }; // pages that used to exist
-const realPage = p => PAGES.includes(p = MOVED[p] || p) ? p : null;
+const realPage = p => PAGES.includes(p = MOVED[p] || p) && !(jotl() && NOT_IN_JOTL.pages.includes(p)) ? p : null;
 const charHash = () => (location.hash.match(/^#character\/([A-Za-z0-9_.-]+)$/) || [])[1] || null; // #character/id
 const hashPage = () => charHash() ? "character" : realPage(location.hash.slice(1));
 addEventListener("hashchange", () => { const p = hashPage(); if (!p) return; showPage(p); renderSheet(); closeDrawer(); scrollTo(0,0); });
@@ -1046,7 +1052,8 @@ document.addEventListener("change", e=>{
 function renderOwner(){
   const missing = S.book === null;
   $("bookMissing").hidden = !missing;
-  $("bookMissing").textContent = S.keeper
+  if (jotl()) $("bookMissing").textContent = S.keeper ? "The Jaws of the Lion file isn't loaded yet, so classes, scenarios and items are empty. Load it on the Data page." : "The Jaws of the Lion file isn't loaded yet, so classes, scenarios and items are empty. The tracker's owner can load it.";
+  else $("bookMissing").textContent = S.keeper
     ? "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. Load the file on the Data page."
     : "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. The tracker's owner can load it.";
   $("ownerPanel").hidden = $("bkRestore").hidden = !S.owner; $("bookPanel").hidden = !S.keeper;
@@ -1055,6 +1062,7 @@ function renderOwner(){
   const unmatched = CLASS_FILE ? CLASSES.filter(n=>!findClass(n)) : [];
   $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons, perks, skills, items and personal quests."
     : `Loaded: ${CLASS_FILE.classes.length} classes.${unmatched.length ? ` No match for these names in the book data: ${unmatched.join(", ")}.` : ""} Choose a file to replace it.`;
+  $("jotlState").textContent = !jotl() ? "For Jaws of the Lion parties. Choose the file to load or replace it." : S.book ? `Loaded: ${SCEN.length} scenarios, ${CLASS_FILE.classes.length} classes, ${CLASS_FILE.items.length} items. Choose a file to replace it.` : missing ? "Not loaded yet. It holds the classes, scenarios and items." : "Checking…";
   if (!S.owner) return;
   $("memberList").innerHTML = [...S.members].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>
     `<li><span class="grow1"><div style="overflow-wrap:anywhere">${esc(m.id)}</div><div class="meta">${m.role==="owner"?"Owner":"Player"}</div></span>${m.role==="owner"?"":rmBtn("members/"+m.id)}</li>`).join("");
@@ -1086,7 +1094,7 @@ $("linkCopy").onclick = async () => {
   try { await navigator.clipboard.writeText($("linkText").value); toast("Link copied. Send it to your party."); }
   catch(e){ $("linkText").focus(); toast("Couldn't copy it. The link is selected, so you can copy it yourself."); }
 };
-$("linkShare").onclick = () => navigator.share({title:"Gloomhaven campaign", text:"Join our Gloomhaven campaign tracker. Open the link and sign in:", url:$("linkText").value}).catch(()=>{});
+$("linkShare").onclick = () => navigator.share({title:GAME[S.game]+" campaign", text:"Join our "+GAME[S.game]+" campaign tracker. Open the link and sign in:", url:$("linkText").value}).catch(()=>{});
 $("inviteForm").addEventListener("submit", e=>{
   e.preventDefault();
   const email = $("inviteEmail").value.trim().toLowerCase();
@@ -1112,6 +1120,14 @@ $("classFile").onchange = async e => {
   if (await write(()=>root.commit([["book/classes",{json:JSON.stringify(b)}]]))) toast("Class data loaded.");
 };
 
+$("jotlFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  e.target.value = "";
+  let b;
+  try { b = Perks.readGameFile(JSON.parse(await f.text())); } catch(err){ toast("That isn't the Jaws of the Lion file."); return; }
+  if (await write(()=>root.commit([["book/jotl",{json:JSON.stringify(b)}]]))) toast("Jaws of the Lion loaded.");
+};
+
 // ---------- backup / restore ----------
 const BK_COLS = [["ledger","ledger"],["achievements","ach"],["progress","progList"],["notes","notes"],["retirements","ret"],["townrecords","tr"],["characters","chars"]];
 const ready = () => S.loaded.size > BK_COLS.length; // every collection, and the party record
@@ -1119,7 +1135,7 @@ function bkData(){
   const c = {};
   for (const [name,key] of BK_COLS){ if (name==="characters" && S.charsOff) continue; c[name] = {}; for (const {id,...rec} of S[key]) c[name][id] = rec; }
   c.party = S.info ? { info: S.info } : {};
-  const obj = { app:"gloomhaven-tracker", format:1, exportedAt:new Date().toISOString(), collections:c };
+  const obj = { app:"gloomhaven-tracker", format:1, ...(jotl() && {game:S.game}), exportedAt:new Date().toISOString(), collections:c }; // no game means Gloomhaven, as in older codes
   c.people = Object.fromEntries(Object.keys(Save.authors(obj)).filter(id=>names[id]).map(id=>[id,{name:names[id]}]));
   return obj;
 }
@@ -1153,6 +1169,7 @@ async function bkRead(){
   try { obj = await Save.decode($("bkIn").value); } catch(e){ $("bkMsg").textContent = "That isn't a valid save code. Nothing was changed."; return; }
   const n = Save.count(obj), c = obj.collections;
   if (!n){ $("bkMsg").textContent = "That save code is empty."; return; }
+  if ((obj.game||"gh")!==S.game){ $("bkMsg").textContent = `This code is from a ${GAME[obj.game||"gh"]||"different"} party, and this is a ${GAME[S.game]} party. Nothing was changed.`; return; }
   const by = Save.authors(obj), unknown = Object.keys(by).filter(id=>!names[id]);
   bkPlan = { obj, unknown };
   const size = k => Object.keys(c[k]||{}).length;
@@ -1204,11 +1221,11 @@ $("switchButton").onclick = () => setSwitch($("switchMenu").hidden);
 document.addEventListener("click", e => { if (!e.target.closest("#switch")) setSwitch(false); });
 $("partyNew").addEventListener("submit", async e => {
   e.preventDefault();
-  const name = $("partyNewName").value.trim(), at = Date.now(); if (!name) return;
+  const name = $("partyNewName").value.trim(), at = Date.now(), game = $("partyNewGame").value; if (!name || !GAME[game]) return;
   const id = root.newId("parties");
   $("partyNewSave").disabled = true;
   if (await write(()=>root.commit([
-    [`parties/${id}`, {game:"gh", by:S.me, at}], [`parties/${id}/members/${S.email}`, {role:"owner", at}],
+    [`parties/${id}`, {game, by:S.me, at}], [`parties/${id}/members/${S.email}`, {role:"owner", at}],
     [`parties/${id}/party/info`, {name, by:S.me, at}], ["accounts/"+S.me, {parties:root.union(id), last:id}, "merge"]
   ]))) location.assign(backUrl("", id)+"#party");
   else $("partyNewSave").disabled = false;
@@ -1262,7 +1279,9 @@ $("signOut").onclick = $("gateOut").onclick = () => store.signOut();
 const online = () => { $("offline").hidden = navigator.onLine; };
 addEventListener("online", online); addEventListener("offline", online); online();
 
-function enter(user, role){
+function enter(user, role, game){
+  S.game = GAME[game] ? game : "gh"; document.body.dataset.game = S.game; $("gameName").textContent = GAME[S.game];
+  if (!hashPage()){ history.replaceState(null, "", "#home"); showPage("home"); } // a page this game doesn't have
   S.me = user.uid; S.email = (user.email||"").toLowerCase(); S.owner = role === "owner"; S.keeper = S.owner && !S.party;
   $("gate").hidden = true; $("gateTitle").hidden = true; $("partyName").hidden = false; $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = false; document.body.classList.add("inside");
   showAccount(user);
@@ -1290,9 +1309,15 @@ function enter(user, role){
     S.loaded.add("people"); render();
   }, fail);
   db.collection("people").onSnapshot(q=>{ q.docs.forEach(d=>{ names[d.id]=d.data().name; }); render(); }, fail);
-  root.doc("book/lists").onSnapshot(s=>{ S.book = s.exists ? JSON.parse(s.data().json) : null; if (S.book) applyBook(S.book); render(); }, fail);
-  root.doc("book/classes").onSnapshot(s=>{ applyClasses(s.exists ? s.data().json : null); render(); }, fail);
-  root.doc("book/pictures").onSnapshot(s=>{ ICONS = s.exists ? JSON.parse(s.data().json) : {}; render(); }, fail);
+  if (jotl()) root.doc("book/jotl").onSnapshot(s=>{
+    const b = s.exists ? JSON.parse(s.data().json) : null; S.book = b && b.lists;
+    applyClasses(b && b.classFile); if (b) applyBook(b.lists); render();
+  }, fail);
+  else {
+    root.doc("book/lists").onSnapshot(s=>{ S.book = s.exists ? JSON.parse(s.data().json) : null; if (S.book) applyBook(S.book); render(); }, fail);
+    root.doc("book/classes").onSnapshot(s=>{ applyClasses(s.exists ? JSON.parse(s.data().json) : null); render(); }, fail);
+    root.doc("book/pictures").onSnapshot(s=>{ ICONS = s.exists ? JSON.parse(s.data().json) : {}; render(); }, fail);
+  }
   render();
 }
 
@@ -1343,11 +1368,14 @@ function enter(user, role){
     stops.push(root.doc(memberPath(id, email)).onSnapshot(async m => {
       if (m.pending) return; // joining only counts once the server has accepted it
       if (m.exists && !inside){
-        inside = true; joinCode = "";
+        inside = true; let game = "gh";
+        try { if (id) game = (await once("parties/"+id)).data().game; }
+        catch(e){ inside = false; gate("The party couldn't be opened. Reload the page to try again.", {other:true}); return; }
+        joinCode = "";
         try { await remember(user, id); } catch(e){} // the party still opens; only the memory of it is missing
         if (askedParty !== null && askedParty !== id) toast("You aren't in that party, so another one of yours was opened.", 6000);
         askedParty = id || account && account.parties.length ? id : null; tidy();
-        S.party = id; db = store.within(id ? `parties/${id}/` : ""); enter(user, m.data().role);
+        S.party = id; db = store.within(id ? `parties/${id}/` : ""); enter(user, m.data().role, game);
       }
       else if (!m.exists && inside) location.reload();
       else if (!m.exists && joinCode) join(user, email, id);

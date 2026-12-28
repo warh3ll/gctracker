@@ -1,6 +1,6 @@
 # Gloomhaven campaign tracker
 
-A shared tracker for Gloomhaven parties: characters, reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
+A shared tracker for Gloomhaven and Jaws of the Lion parties: characters, reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
 
 An unofficial fan tool. Gloomhaven belongs to Cephalofair Games.
 
@@ -24,6 +24,8 @@ The free plan has no automatic backups, so make a save code after each session (
 
 The button at the top of the menu switches between your parties and starts new ones. Any player can start a party, and runs it: they invite its players, and only those players can open it. The book and class data are shared by all parties, and only the tracker's owner can load them. The page opens the party you used last.
 
+A new party plays Gloomhaven or Jaws of the Lion. A Jaws of the Lion party hides what that game doesn't have (reputation, prosperity, donations, achievements, personal quests, retirements and Town Records), and its shop follows the completed scenarios.
+
 In Firestore, the first party's records are at the top level, and later parties are under `parties/{id}`. `accounts/{user id}` lists the later parties someone has joined.
 
 ## How it fits together
@@ -37,7 +39,7 @@ In Firestore, the first party's records are at the top level, and later parties 
 | `js/perks.js` | Class icons and perk lists, read from the private class data file |
 | `js/gear.js` | Skills (ability cards) and items on a character's page |
 | `tools/stamp.mjs` | Puts a version on the script and stylesheet addresses in `index.html`. Run `npm run stamp` after changing one |
-| `tools/class-data.mjs`, `tools/card-text.mjs` | Build the private class data file, with the card texts written out in words |
+| `tools/class-data.mjs`, `tools/card-text.mjs`, `tools/jotl.mjs` | Build the private class data file and the Jaws of the Lion file, with the card texts written out in words |
 | `js/goals.js` | Personal quests: finding them and counting their requirements |
 | `js/feed.js` | The list of updates shown on Home and in the log |
 | `js/savecode.js` | Reading, writing and checking save codes |
@@ -46,6 +48,10 @@ In Firestore, the first party's records are at the top level, and later parties 
 ## Class data
 
 Class icons, perks, ability cards, items and personal quests aren't in this repository. `node tools/class-data.mjs <folder>` builds a private file from the open-source [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) project. The folder has to be outside this repository. The campaign owner loads the file on the Data page. A file built before the card texts were added still works, but the character pages can't show what the cards say. The same goes for files from before the personal quests: players can still type theirs in.
+
+## Jaws of the Lion
+
+`node tools/class-data.mjs <folder> jotl` builds one private file with that game's classes, cards, items and scenarios. The tracker's owner loads it on the Data page, under Jaws of the Lion.
 
 ## Tests
 

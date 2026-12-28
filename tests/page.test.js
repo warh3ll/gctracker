@@ -475,6 +475,37 @@ test("parties: start another one, switch, invite to it, and the first one stays 
   await jo.goto(await text(owner, "#inviteAddress")); await partyName(jo, "Second <b> crew"); await menu(jo); await until(jo, "#switchList", /Jo's own/);
   assert.deepEqual([...owner.errors, ...jo.errors], []); for (const p of [owner, jo]) await p.context().close();
 });
+test("a Jaws of the Lion party only has what that game has", async () => {
+  const p = await open("?emulator&party=first"); await signIn(p, "owner@example.com", "Olive Owner"); await p.locator("#app").waitFor();
+  const gh = await (async () => { await go(p, "data"); await p.click("#bkMake"); await until(p, "#bkInfo", /records/); return p.inputValue("#bkOut"); })();
+  await p.click("#menuButton"); await p.click("#switchButton"); await p.selectOption("#partyNewGame", "jotl"); await p.fill("#partyNewName", "The Lions"); await p.click("#partyNewSave"); await p.waitForURL(/party=[A-Za-z0-9]{20}#party/);
+  await until(p, "#bookMissing", /Jaws of the Lion file isn't loaded/); assert.equal(await p.locator("#gameName").textContent(), "Jaws of the Lion"); assert.doesNotMatch(await text(p, "#status"), /retired|achievements/);
+  for (const hidden of ["#repUp", "#prosUp", "#goldUp"]) assert.equal(await p.locator(hidden).isVisible(), false);
+  await go(p, "data"); assert.equal(await p.locator("#bookFile").isVisible(), false); const load = data => p.setInputFiles("#jotlFile", { name: "j.json", mimeType: "application/json", buffer: Buffer.from(data) });
+  await load(JSON.stringify(fixtures.classFile)); await until(p, "#toast", /isn't the Jaws of the Lion file/); await load(JSON.stringify(fixtures.jotlFile)); await until(p, "#jotlState", /Loaded: \d+ scenarios/);
+  await p.click("#menuButton"); assert.equal(await p.locator('#pages a:visible').count(), 6); await p.click("#drawerClose");
+  await p.goto(p.url().replace(/#.*/, "#retirements")); await p.reload(); await p.locator("#tab-home").waitFor(); assert.equal(await p.locator("#homeRep").isVisible(), false); await until(p, "#homeScenario", /Test Lane/);
+
+  // Scenarios: the end of one opens the next, and playing one of two closes the other.
+  const row = n => p.locator("#scenList li").filter({ has: p.locator(".sn", { hasText: new RegExp(`^${n}$`) }) }), done = async n => { await row(n).locator("[data-done]").click(); await until(p, "#toast", new RegExp(`Scenario ${n} completed`)); };
+  await go(p, "party"); await p.click("#charBox summary"); await p.fill("#charName", "Mew"); await p.selectOption("#charClass", "Prowler"); await p.click("#charSave"); await p.click('#charList a:has-text("Mew")'); await until(p, "#sheetHead", /6 hit points · hand of 9/);
+  assert.equal(await p.locator("[data-cret]").count(), 0); for (const hidden of ["#goldStart", "#sheetQuest"]) assert.equal(await p.locator(hidden).isVisible(), false); await p.locator("#sheetNotes").waitFor();
+  await p.click("#itemPick"); await until(p, "#itemShop", /isn't open yet/); await go(p, "scenarios"); assert.equal(await row(6).locator("[data-unlock]").count(), 1);
+  await done(1); await done(2); await until(p, "#scenNow", /Test Left[\s\S]*Test Right/); await done(3); await until(p, "#toast", /Now available: #5\. No longer available: #4/); await until(p, "#scenList", /Closed when #3 was completed/);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await p.emulateMedia({ colorScheme }); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${SHOTS}/jotl-scenarios-${colorScheme}.png` }); }
+  await go(p, "setup"); await p.selectOption("#suScen", "2"); await p.click('#suPlayers [data-p="4"]'); await until(p, "#suOut", /Test Frog[\s\S]*1 normal[\s\S]*1 elite[\s\S]*Test King \(boss\)[\s\S]*Test Newt/);
+  // The shop follows the scenarios, prices have no reputation change, and gold stays as it was.
+  await go(p, "party"); await p.click('#charList a:has-text("Mew")'); await p.click("#itemPick"); await until(p, "#itemShop", /sells 2 items now/); await until(p, "#itemFound", /Since scenario 2[\s\S]*Test Cap[\s\S]*20 gold[\s\S]*Found by the party[\s\S]*Test Medal/i);
+  await p.click('[data-itemadd="3"]'); await until(p, "#itemList", /Test Medal/); assert.equal(await text(p, "#charGold"), "0"); await until(p, "#skillStart", /start with/); await p.click("#skillStart summary"); await until(p, "#skillStartList", /Test Creep[\s\S]*Level A/);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await p.emulateMedia({ colorScheme }); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${SHOTS}/jotl-character-${colorScheme}.png`, fullPage: true }); }
+  assert.deepEqual(await p.locator("#logKind option:not([data-gh])").allInnerTexts(), ["All changes", "Scenarios", "Notes", "Characters", "Party name"]);
+  // Save codes only go into a party of the same game.
+  await go(p, "data"); await p.click("#bkMake"); await until(p, "#bkInfo", /records/); const code = await p.inputValue("#bkOut"); assert.equal((await Save.decode(code)).game, "jotl"); assert.equal((await Save.decode(gh)).game, undefined);
+  await p.fill("#bkIn", gh); await p.click("#bkImport"); await until(p, "#bkMsg", /from a Gloomhaven party, and this is a Jaws of the Lion party/); assert.match(await restore(p, code), /all \d+ records match/);
+  await p.goto(base + "?emulator&party=first#achievements"); await p.locator("#tab-achievements").waitFor(); assert.equal(await p.locator("#gameName").textContent(), "Gloomhaven"); await go(p, "data"); await p.fill("#bkIn", code); await p.click("#bkImport"); await until(p, "#bkMsg", /from a Jaws of the Lion party/);
+  await p.click("#bkMake"); await until(p, "#bkInfo", /records/); assert.deepEqual((await Save.decode(await p.inputValue("#bkOut"))).collections, (await Save.decode(gh)).collections);
+  assert.deepEqual(p.errors, []); await p.context().close();
+});
 test("the page keeps working while the published rules don't know about characters", async () => {
   const url = "http://127.0.0.1:8080/emulator/v1/projects/demo-gctracker:securityRules", now = await readFile(join(ROOT, "firestore.rules"), "utf8");
   const publish = async content => assert.ok((await fetch(url, { method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content }] } }) })).ok);

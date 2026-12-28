@@ -14,6 +14,8 @@
   --brass:#d6ab4c; --brass-soft:#3b3220; --good:#72c496; --good-soft:#1f3a2b; --bad:#e3807a; --bad-soft:#432423; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* what only one of the games has */
+body[data-game="jotl"] [data-gh],body:not([data-game="jotl"]) [data-jotl]{display:none!important}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);padding:env(safe-area-inset-top,0px) 16px calc(48px + env(safe-area-inset-bottom,0px))}
 .wrap{max-width:720px;margin:0 auto}
