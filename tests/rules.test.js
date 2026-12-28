@@ -123,3 +123,76 @@ test("only the owner sees and makes invite links", async () => {
     await no(setDoc(doc(d, "invites/" + code.replace("T", "U")), { at: 1 })); await no(deleteDoc(doc(d, "invites/" + code)));
   }
 });
+
+// Parties after the first one live under parties/{id}.
+const PID = "TestParty00000000001", PID2 = "TestParty00000000002", at = (d, path, id = PID) => doc(d, `parties/${id}/${path}`);
+const found = (d, uid, email, id = PID, { party = {}, member = {}, info = {} } = {}) => {
+  const b = writeBatch(d);
+  if (party) b.set(doc(d, "parties/" + id), { game: "gh", by: uid, at: 1, ...party });
+  if (member) b.set(at(d, "members/" + email, id), { role: "owner", at: 1, ...member });
+  if (info) b.set(at(d, "party/info", id), { name: "Second", by: uid, at: 1, ...info });
+  b.set(doc(d, "accounts/" + uid), { parties: [id], last: id });
+  return b.commit();
+};
+test("any player can start a party and runs it; strangers can't", async () => {
+  const d = as("pat", "pat@example.com");
+  for (const bad of [{ party: null }, { member: null }, { party: { by: "someone" } }, { party: { game: "x" } }, { party: { extra: 1 } }, { member: { role: "player" } }, { member: { extra: 1 } }, { info: { by: "someone" } }]) await no(found(d, "pat", "pat@example.com", PID, bad));
+  await no(found(d, "pat", "pat@example.com", "short"));
+  await no(found(as("s", "stranger@example.com"), "s", "stranger@example.com"));
+  await no(found(as("pat", "pat@example.com", false), "pat", "pat@example.com"));
+  await yes(found(d, "pat", "pat@example.com"));
+  await yes(found(d, "pat", "pat@example.com", PID2, { party: { game: "jotl" } }));
+  await no(updateDoc(doc(d, "parties/" + PID), { by: "someone" })); await no(deleteDoc(doc(d, "parties/" + PID)));
+  for (const c of DATA) { await yes(getDocs(collection(d, `parties/${PID}/${c}`))); await yes(setDoc(at(d, c + "/new"), { by: "someone", at: 1 })); } // whoever runs it can restore a save code
+  await yes(getDocs(collection(d, `parties/${PID}/members`)));
+  await yes(setDoc(at(d, "members/new@example.com"), { role: "player", at: 1 }));
+  await no(setDoc(at(d, "members/new@example.com"), { role: "owner", at: 1 }));
+  await no(deleteDoc(at(d, "members/pat@example.com")));
+  await no(setDoc(at(d, "other/x"), { a: 1 }));
+});
+test("nobody gets from one party into another, not even the tracker's owner", async () => {
+  await yes(found(as("pat", "pat@example.com"), "pat", "pat@example.com"));
+  await yes(setDoc(at(as("pat", "pat@example.com"), "members/new@example.com"), { role: "player", at: 1 }));
+  for (const d of [as("o", "owner@example.com"), as("s", "stranger@example.com")]) {
+    await no(getDoc(doc(d, "parties/" + PID))); await no(getDocs(collection(d, "parties")));
+    for (const c of [...DATA, "members", "people", "invites"]) { await no(getDocs(collection(d, `parties/${PID}/${c}`))); await no(setDoc(at(d, c + "/x"), { by: "o", at: 1 })); }
+  }
+  await no(setDoc(at(as("o", "owner@example.com"), "members/owner@example.com"), { role: "owner", at: 1 })); // it already has someone running it
+  await no(found(as("o", "owner@example.com"), "o", "owner@example.com"));
+  const d = as("n", "new@example.com"); // only in the second party
+  for (const c of DATA) await no(getDocs(collection(d, c)));
+  await no(setDoc(doc(d, "ledger/y"), { by: "n" })); await no(getDocs(collection(d, "people")));
+});
+test("players in a later party edit it like the first one, and sign only as themselves", async () => {
+  const run = as("pat", "pat@example.com"); await yes(found(run, "pat", "pat@example.com"));
+  await yes(setDoc(at(run, "members/new@example.com"), { role: "player", at: 1 })); await yes(setDoc(at(run, "ledger/x"), { delta: 1, by: "pat" }));
+  const d = as("n", "New@example.com");
+  for (const c of DATA) { await yes(getDocs(collection(d, `parties/${PID}/${c}`))); await yes(setDoc(at(d, c + "/new"), { by: "n", at: 1 })); }
+  await no(setDoc(at(d, "ledger/y"), { by: "pat" }));
+  for (const f of ["editedBy", "unlockedBy", "choiceBy"]) { await no(updateDoc(at(d, "ledger/x"), { [f]: "pat" })); await yes(updateDoc(at(d, "ledger/x"), { [f]: "n" })); }
+  await yes(setDoc(at(d, "people/n"), { name: "New" })); await no(setDoc(at(d, "people/pat"), { name: "x" }));
+  await no(getDocs(collection(d, `parties/${PID}/members`))); await no(updateDoc(at(d, "members/new@example.com"), { role: "owner" })); await no(getDocs(collection(d, `parties/${PID}/invites`)));
+  await no(deleteDoc(at(d, "party/info")));
+  await yes(deleteDoc(at(run, "members/new@example.com"))); await no(getDocs(collection(d, `parties/${PID}/ledger`)));
+});
+test("an invite link only opens its own party", async () => {
+  const code = "TestInviteCode2345678901", run = as("pat", "pat@example.com"), d = as("n", "new@example.com"), join = { role: "player", at: 1, invite: code };
+  await yes(found(run, "pat", "pat@example.com")); await yes(found(run, "pat", "pat@example.com", PID2));
+  await yes(setDoc(at(run, "invites/" + code), { at: 1 }));
+  await no(setDoc(doc(d, "members/new@example.com"), join)); await no(setDoc(at(d, "members/new@example.com", PID2), join));
+  for (const bad of [{ role: "owner" }, { invite: "TestInviteCode2345678902" }, { extra: 1 }]) await no(setDoc(at(d, "members/new@example.com"), { ...join, ...bad }));
+  await no(setDoc(at(d, "members/other@example.com"), join));
+  await yes(setDoc(at(d, "members/new@example.com"), join)); await no(setDoc(at(d, "members/new@example.com"), { ...join, role: "owner" }));
+  await no(getDocs(collection(d, "notes")));
+});
+test("people outside the first party can read the book data only while they're in a party", async () => {
+  const run = as("pat", "pat@example.com"), d = as("n", "new@example.com"), mine = doc(d, "accounts/n");
+  await yes(found(run, "pat", "pat@example.com")); await yes(setDoc(at(run, "members/new@example.com"), { role: "player", at: 1 }));
+  await no(getDoc(doc(d, "book/lists")));
+  await yes(setDoc(mine, { parties: [PID2], last: PID2 })); await no(getDoc(doc(d, "book/lists"))); // naming a party gives nothing by itself
+  await yes(setDoc(mine, { parties: [PID], last: PID })); await yes(getDoc(doc(d, "book/lists"))); await no(setDoc(doc(d, "book/lists"), { json: "x" }));
+  await no(setDoc(doc(run, "book/lists"), { json: "x" })); // running a party isn't running the tracker
+  await yes(deleteDoc(at(run, "members/new@example.com"))); await no(getDoc(doc(d, "book/lists")));
+  await no(getDoc(doc(run, "accounts/n"))); await no(setDoc(doc(run, "accounts/n"), { parties: [], last: "" })); await no(getDocs(collection(run, "accounts")));
+  for (const bad of [{ last: "a/b" }, { last: 5 }, { parties: "x" }, { extra: 1 }]) await no(setDoc(mine, { parties: [], last: "", ...bad }));
+});

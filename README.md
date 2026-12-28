@@ -1,6 +1,6 @@
 # Gloomhaven campaign tracker
 
-A shared tracker for one Gloomhaven party: characters, reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
+A shared tracker for Gloomhaven parties: characters, reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
 
 An unofficial fan tool. Gloomhaven belongs to Cephalofair Games.
 
@@ -18,7 +18,13 @@ Never commit book scans, artwork, the book data file, save codes, backups, playe
 6. In this repository's Settings > Pages, deploy from the `main` branch, root folder.
 7. Open <https://warh3ll.github.io/gctracker/> and sign in. On the Data page, load the book data file and the class data file, and restore your save code. Then create an invite link under Players on the Party page and send it to your party. Anyone who opens it and signs in joins as a player until you turn it off. Removing a player turns it off too.
 
-The free plan has no automatic backups, so make a save code after each session (Data > Back up & restore).
+The free plan has no automatic backups, so make a save code after each session (Data > Back up & restore). A save code holds the party that's open, so make one for each party.
+
+## More than one party
+
+The button at the top of the menu switches between your parties and starts new ones. Any player can start a party, and runs it: they invite its players, and only those players can open it. The book and class data are shared by all parties, and only the tracker's owner can load them. The page opens the party you used last.
+
+In Firestore, the first party's records are at the top level, and later parties are under `parties/{id}`. `accounts/{user id}` lists the later parties someone has joined.
 
 ## How it fits together
 

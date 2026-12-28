@@ -3,6 +3,9 @@ rules_version = '2';
 //
 // members/{email} is the invite list. The owner's own record (role: "owner") is made by hand in the
 // console, so no address has to appear in this public file and nobody can make themselves an owner.
+//
+// The first party's records are at the top level. Every party started later is under parties/{party}, with its own
+// members, invites and people, and nobody gets from one party into another.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
@@ -53,9 +56,75 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 80;
     }
 
+    // The parties a person has joined, so the page can list them, and the one they opened last. It gives no access by itself.
+    function joined(party) { return signedIn() && exists(/databases/$(database)/documents/parties/$(party)/members/$(email())); }
+    function account() { return /databases/$(database)/documents/accounts/$(request.auth.uid); }
+    function isPlayer() { return isMember() || (signedIn() && exists(account()) && get(account()).data.last != '' && joined(get(account()).data.last)); }
+    match /accounts/{uid} {
+      allow get: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['parties', 'last'])
+        && request.resource.data.parties is list && request.resource.data.parties.size() <= 100
+        && request.resource.data.last is string && request.resource.data.last.matches('([A-Za-z0-9]{20})?');
+    }
+
     match /book/{part} {
-      allow read: if isMember();
+      allow read: if isPlayer();
       allow write: if isOwner();
+    }
+
+    match /parties/{party} {
+      function here(path) { return /databases/$(database)/documents/parties/$(party)/$(path[0])/$(path[1]); }
+      function inParty() { return joined(party); }
+      function runsParty() { return signedIn() && get(here(['members', email()])).data.role == 'owner'; }
+      // True only while the party is being created, in the same step, by this person.
+      function founding() {
+        return signedIn() && !exists(/databases/$(database)/documents/parties/$(party))
+          && getAfter(/databases/$(database)/documents/parties/$(party)).data.by == request.auth.uid;
+      }
+
+      // Anyone who already plays in a party can start another one, and runs it.
+      allow get: if inParty();
+      allow create: if isPlayer() && party.matches('[A-Za-z0-9]{20}')
+        && request.resource.data.keys().hasOnly(['game', 'by', 'at']) && request.resource.data.game in ['gh', 'jotl']
+        && request.resource.data.by == request.auth.uid && request.resource.data.at is int
+        && getAfter(here(['members', email()])).data.role == 'owner';
+
+      match /members/{address} {
+        allow get: if signedIn() && (address == email() || runsParty());
+        allow list: if runsParty();
+        allow create: if founding() && address == email()
+          && request.resource.data.keys().hasOnly(['role', 'at']) && request.resource.data.role == 'owner';
+        allow create, update: if runsParty() && address != email()
+          && address == address.lower() && address.matches('[^@ ]+@[^@ ]+')
+          && request.resource.data.keys().hasOnly(['role', 'at']) && request.resource.data.role == 'player';
+        allow delete: if runsParty() && address != email();
+        allow create: if signedIn() && address == email()
+          && request.resource.data.keys().hasOnly(['role', 'at', 'invite']) && request.resource.data.role == 'player'
+          && request.resource.data.at is int
+          && request.resource.data.invite is string && request.resource.data.invite.matches('[A-Za-z0-9]{20,40}')
+          && exists(here(['invites', request.resource.data.invite]));
+      }
+
+      match /invites/{code} {
+        allow read, delete: if runsParty();
+        allow create: if runsParty() && code.matches('[A-Za-z0-9]{20,40}') && request.resource.data.keys().hasOnly(['at']);
+      }
+
+      match /people/{uid} {
+        allow read: if inParty();
+        allow create, update: if (runsParty() || (inParty() && uid == request.auth.uid))
+          && request.resource.data.keys().hasOnly(['name'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+      }
+
+      match /{campaign}/{id} {
+        allow read: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'party', 'characters'] && inParty();
+        allow create: if campaign == 'party' && id == 'info' && founding() && request.resource.data.by == request.auth.uid;
+        allow create, update: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'party', 'characters']
+          && (runsParty() || (inParty() && honestAuthor() && honest('editedBy') && honest('unlockedBy') && honest('choiceBy')));
+        allow delete: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'characters'] && inParty();
+      }
     }
 
     match /{campaign}/{id} {

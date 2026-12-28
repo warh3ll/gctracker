@@ -15,13 +15,14 @@ export async function openStore() {
     let live = false;
     return F.onSnapshot(ref, { includeMetadataChanges: true }, s => { live ||= !s.metadata.fromCache; if (live) cb(s); }, fail);
   };
-  const db = {
+  // Every path starts at base: "" for the first party and for what all parties share, "parties/<id>/" for any other party.
+  const within = base => ({
     collection: name => ({
-      add: data => F.addDoc(F.collection(fs, name), data),
-      onSnapshot: (cb, fail) => listen(F.collection(fs, name), cb, fail)
+      add: data => F.addDoc(F.collection(fs, base + name), data),
+      onSnapshot: (cb, fail) => listen(F.collection(fs, base + name), cb, fail)
     }),
     doc: path => {
-      const ref = F.doc(fs, path);
+      const ref = F.doc(fs, base + path);
       return {
         set: data => F.setDoc(ref, data),
         update: data => F.updateDoc(ref, data),
@@ -29,25 +30,30 @@ export async function openStore() {
         onSnapshot: (cb, fail) => listen(ref, s => cb({ exists: s.exists(), data: () => s.data(), pending: s.metadata.hasPendingWrites }), fail)
       };
     },
-    newId: name => F.doc(F.collection(fs, name)).id,
+    newId: name => F.doc(F.collection(fs, base + name)).id,
     increment: n => F.increment(n), // added on the server, so two changes at once both count
-    // All of the writes are saved, or none of them. ops = [path, data], [path, null] to delete, or [path, fields, true] to change only those fields.
+    union: v => F.arrayUnion(v), // adds to a list on the server, without losing what another device added
+    // All of the writes are saved, or none of them. ops = [path, data], [path, null] to delete, [path, fields, true] to change
+    // only those fields, or [path, fields, "merge"] to do that and create the record if there is none.
     commit: ops => {
       const batch = F.writeBatch(fs);
-      for (const [path, data, partly] of ops) data === null ? batch.delete(F.doc(fs, path)) : partly ? batch.update(F.doc(fs, path), data) : batch.set(F.doc(fs, path), data);
+      for (const [path, data, partly] of ops) {
+        const ref = F.doc(fs, base + path);
+        data === null ? batch.delete(ref) : partly === "merge" ? batch.set(ref, data, { merge: true }) : partly ? batch.update(ref, data) : batch.set(ref, data);
+      }
       return batch.commit();
     },
     // {collection: {id: fields}} straight from the server, not from this page's copy.
     readAll: async names => Object.fromEntries(await Promise.all(names.map(async name => {
-      const q = await F.getDocsFromServer(F.collection(fs, name));
+      const q = await F.getDocsFromServer(F.collection(fs, base + name));
       return [name, Object.fromEntries(q.docs.map(d => [d.id, d.data()]))];
     })))
-  };
+  });
 
   const provider = new A.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
   return {
-    db,
+    within,
     onUser: cb => A.onAuthStateChanged(auth, cb),
     // A pop-up, because the redirect flow needs extra hosting set-up outside Firebase Hosting.
     signIn: () => A.signInWithPopup(auth, provider),

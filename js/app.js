@@ -10,9 +10,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false, itemPicking:false, itemSlot:"" };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false, itemPicking:false, itemSlot:"", party:"", parties:[], partiesOff:false, keeper:false };
+// S.party: "" for the first party, otherwise the id of the open one. S.owner runs the open party; S.keeper runs the whole tracker.
 const names = {}; // author id -> name
-let db = null, store = null;
+let db = null, store = null; // db reaches the open party only; root, further down, what all parties share
 
 // ---------- book data ----------
 // Scenarios, achievements, setup lists and pictures come from the private database, not from this public code.
@@ -88,6 +89,7 @@ function render(){
   const {rep,pros,gold} = totals();
   // party name
   const pn=$("partyName"); if (document.activeElement!==pn) pn.value = (S.info && S.info.name) || "";
+  renderParties();
   const loading = !ready() && db;
   $("status").textContent = loading ? "Opening the ledger…" : `${Object.values(S.res).filter(r=>r.done).length} scenarios completed · ${S.ach.length} achievements · ${S.ret.length} retired · ${S.notes.length} notes`;
 
@@ -285,7 +287,7 @@ function editChar(c){
 
 // ---------- first visit ----------
 // Shown on Home to a player who has never had a character of their own, until they choose one, add one or skip.
-const skipKey = () => "gctracker-welcomed-"+S.me;
+const skipKey = () => "gctracker-welcomed-"+S.me+S.party;
 const skipped = () => { try { return !!localStorage.getItem(skipKey()); } catch(e){ return false; } };
 let welcomeDone = false;
 function renderWelcome(){
@@ -372,7 +374,7 @@ function renderPerks(c, s){
   const cls = findClass(c.cls), list = $("perkList");
   $("perkMarked").hidden = !cls;
   if (!cls){
-    list.innerHTML = `<li class="empty">${CLASS_FILE ? (c.cls ? `There's no perk list for “${esc(c.cls)}”.` : "Choose this character's class to see its perks.") : S.owner ? "Load the class data file on the Data page to see this class's perks." : "The campaign owner hasn't loaded the class data yet."}</li>`;
+    list.innerHTML = `<li class="empty">${CLASS_FILE ? (c.cls ? `There's no perk list for “${esc(c.cls)}”.` : "Choose this character's class to see its perks.") : S.keeper ? "Load the class data file on the Data page to see this class's perks." : "The tracker's owner hasn't loaded the class data yet."}</li>`;
     return;
   }
   const m = Perks.marks(c, cls), used = m.reduce((a,b)=>a+b,0), over = used - s.perks.total;
@@ -414,7 +416,7 @@ function renderSkills(c, s){
   const cls = findClass(c.cls), list = $("skillList");
   $("skillLeft").hidden = !cls;
   if (!cls || !(cls.cards||[]).length){
-    list.innerHTML = `<li class="empty">${!CLASS_FILE ? S.owner ? "Load the class data file on the Data page to see this class's cards." : "The campaign owner hasn't loaded the class data yet." : c.cls ? `There are no cards for “${esc(c.cls)}”.` : "Choose this character's class to see its cards."}</li>`;
+    list.innerHTML = `<li class="empty">${!CLASS_FILE ? S.keeper ? "Load the class data file on the Data page to see this class's cards." : "The tracker's owner hasn't loaded the class data yet." : c.cls ? `There are no cards for “${esc(c.cls)}”.` : "Choose this character's class to see its cards."}</li>`;
     $("skillLeft").hidden = $("skillStart").hidden = $("skillLater").hidden = true; return;
   }
   const k = Gear.skills(c, cls, s.level);
@@ -882,7 +884,8 @@ $("accountButton").onclick = () => setAccountMenu($("accountMenu").hidden);
 document.addEventListener("click", e => { if (!e.target.closest("#account")) setAccountMenu(false); });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
-  if (!$("accountMenu").hidden){ setAccountMenu(false); $("accountButton").focus(); } else closeDrawer();
+  if (!$("switchMenu").hidden){ setSwitch(false); $("switchButton").focus(); }
+  else if (!$("accountMenu").hidden){ setAccountMenu(false); $("accountButton").focus(); } else closeDrawer();
 });
 function showAccount(user){
   const email = (user.email||"").toLowerCase(), name = user.displayName || email;
@@ -1043,18 +1046,19 @@ document.addEventListener("change", e=>{
 function renderOwner(){
   const missing = S.book === null;
   $("bookMissing").hidden = !missing;
-  $("bookMissing").textContent = S.owner
+  $("bookMissing").textContent = S.keeper
     ? "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. Load the file on the Data page."
-    : "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. The campaign owner can load it.";
-  $("ownerPanel").hidden = $("bookPanel").hidden = $("bkRestore").hidden = !S.owner;
-  if (!S.owner) return;
+    : "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. The tracker's owner can load it.";
+  $("ownerPanel").hidden = $("bkRestore").hidden = !S.owner; $("bookPanel").hidden = !S.keeper;
   $("bookState").textContent = missing ? "Not loaded yet. Choose the book data file."
     : S.book ? `Loaded: ${SCEN.length} scenarios, ${Object.keys(ICONS).length} pictures. Choose a file to replace it.` : "Checking…";
   const unmatched = CLASS_FILE ? CLASSES.filter(n=>!findClass(n)) : [];
   $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons, perks, skills, items and personal quests."
     : `Loaded: ${CLASS_FILE.classes.length} classes.${unmatched.length ? ` No match for these names in the book data: ${unmatched.join(", ")}.` : ""} Choose a file to replace it.`;
+  if (!S.owner) return;
   $("memberList").innerHTML = [...S.members].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>
     `<li><span class="grow1"><div style="overflow-wrap:anywhere">${esc(m.id)}</div><div class="meta">${m.role==="owner"?"Owner":"Player"}</div></span>${m.role==="owner"?"":rmBtn("members/"+m.id)}</li>`).join("");
+  $("inviteAddress").textContent = backUrl("", S.party || null);
   const link = S.invites[0];
   $("linkRow").hidden = !link; $("linkMake").hidden = !!link || S.invitesOff || !S.loaded.has("invites"); $("linkShare").hidden = !navigator.share;
   $("linkText").value = link ? inviteUrl(link.id) : "";
@@ -1062,9 +1066,16 @@ function renderOwner(){
   $("linkNote").textContent = S.invitesOff ? "Invite links aren't switched on yet. Publish the new database rules in Firebase first."
     : link ? `Anyone who opens this link and signs in joins as a player, until you turn it off (created ${when(link.at)}).` : "With an invite link, players join by themselves. You don't need to know their addresses.";
 }
-// The page's own address, with only what has to come back: the invite, and the emulator in tests.
-const backUrl = code => { const u = new URL(location.pathname, location.origin); if (new URLSearchParams(location.search).has("emulator")) u.searchParams.set("emulator", ""); if (code) u.searchParams.set("join", code); return u.href; };
-const inviteUrl = code => backUrl(code);
+// The page's own address, with only what has to come back: the invite, the party, and the emulator in tests.
+// party is an id, "" to name the first party, or null to leave it out.
+const backUrl = (code, party = null) => {
+  const u = new URL(location.pathname, location.origin);
+  if (new URLSearchParams(location.search).has("emulator")) u.searchParams.set("emulator", "");
+  if (code) u.searchParams.set("join", code);
+  if (party !== null) u.searchParams.set("party", party || "first");
+  return u.href;
+};
+const inviteUrl = code => backUrl(code, S.party || null);
 $("linkMake").onclick = () => {
   const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", code = Array.from(crypto.getRandomValues(new Uint32Array(24)), n => abc[n % abc.length]).join("");
   $("linkMake").disabled = true;
@@ -1081,7 +1092,7 @@ $("inviteForm").addEventListener("submit", e=>{
   const email = $("inviteEmail").value.trim().toLowerCase();
   if (!email || email.includes("/")) return;
   if (S.members.some(m=>m.id===email)){ toast("They're already on the list."); return; }
-  write(()=>db.doc("members/"+email).set({role:"player", at:Date.now()})).then(ok=>{ if(ok){ $("inviteEmail").value=""; toast("Invited. Send them the address of this page."); } });
+  write(()=>db.doc("members/"+email).set({role:"player", at:Date.now()})).then(ok=>{ if(ok){ $("inviteEmail").value=""; toast("Invited. Send them the address below, so they can sign in."); } });
 });
 $("bookFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -1090,7 +1101,7 @@ $("bookFile").onchange = async e => {
   try { b = JSON.parse(await f.text()); if (b.app!=="gloomhaven-tracker-book" || !Array.isArray(b.lists.scenarios) || !b.pictures) throw 0; }
   catch(err){ toast(b && b.app==="gloomhaven-tracker-classes" ? "That's the class data file. Load it under Class data." : "That isn't the book data file."); return; }
   // Stored as text because Firestore can't hold lists inside lists.
-  if (await write(()=>db.commit([["book/lists",{json:JSON.stringify(b.lists)}],["book/pictures",{json:JSON.stringify(b.pictures)}]]))) toast("Book data loaded.");
+  if (await write(()=>root.commit([["book/lists",{json:JSON.stringify(b.lists)}],["book/pictures",{json:JSON.stringify(b.pictures)}]]))) toast("Book data loaded.");
 };
 
 $("classFile").onchange = async e => {
@@ -1098,7 +1109,7 @@ $("classFile").onchange = async e => {
   e.target.value = "";
   let b;
   try { b = Perks.readClassFile(JSON.parse(await f.text())); } catch(err){ toast("That isn't the class data file."); return; }
-  if (await write(()=>db.commit([["book/classes",{json:JSON.stringify(b)}]]))) toast("Class data loaded.");
+  if (await write(()=>root.commit([["book/classes",{json:JSON.stringify(b)}]]))) toast("Class data loaded.");
 };
 
 // ---------- backup / restore ----------
@@ -1146,6 +1157,7 @@ async function bkRead(){
   bkPlan = { obj, unknown };
   const size = k => Object.keys(c[k]||{}).length;
   $("bkPlan").innerHTML = `<p class="sub" style="margin:0">This code holds ${n} records: ${size("ledger")} log entries, ${size("achievements")} achievements, ${size("progress")} scenarios, ${size("retirements")} retirements, ${size("townrecords")} Town Records entries, ${size("notes")} notes, ${size("characters")} characters${c.party.info?" and the party name":""}.</p>`
+    + (c.party.info && c.party.info.name && S.info && S.info.name && c.party.info.name!==S.info.name ? `<p class="banner" style="margin:0">This code was made in “${esc(c.party.info.name)}”. You're restoring it into “${esc(S.info.name)}”.</p>` : "")
     + unknown.map((id,i)=>`<label class="sub" style="display:grid;gap:4px">Who made these ${by[id]} entries?<input data-author="${i}" maxlength="80" value="${esc((c.people&&c.people[id]&&c.people[id].name) || (unknown.length===1?names[S.me]:"") || "")}"></label>`).join("");
   $("bkPlan").hidden = $("bkCancel").hidden = false;
   $("bkImport").textContent = `Restore ${n} records now`; $("bkMsg").textContent = "";
@@ -1173,11 +1185,40 @@ $("bkImport").onclick = async () => {
   try { await (bkPlan ? bkWrite() : bkRead()); } finally { $("bkImport").disabled = false; }
 };
 
+// ---------- parties ----------
+let root = null, account = null; // account = {parties: [ids], last: id}: the parties this person has joined, apart from the first one
+const otherParties = new Map(); // id -> name, for the parties that aren't open
+function watchParty(id){
+  if (id === S.party || otherParties.has(id)) return;
+  otherParties.set(id, null); // not listed until the server confirms they're still in it
+  root.doc((id ? `parties/${id}/` : "")+"party/info").onSnapshot(s=>{ otherParties.set(id, (s.exists && s.data().name) || "Unnamed party"); renderParties(); }, ()=>{ otherParties.set(id, null); renderParties(); });
+}
+function renderParties(){
+  $("switchName").textContent = !S.loaded.has("info") ? "Opening…" : (S.info && S.info.name) || "Unnamed party";
+  const others = [...otherParties].filter(([,name])=>name).sort((a,b)=>a[1].localeCompare(b[1]));
+  $("switchList").innerHTML = `<li><b aria-current="true">${esc($("switchName").textContent)}</b></li>` + others.map(([id,name])=>`<li><a href="${esc(backUrl("", id))}#home">${esc(name)}</a></li>`).join("");
+  $("partyNew").hidden = S.partiesOff; $("switchNote").hidden = !S.partiesOff;
+}
+function setSwitch(open){ $("switchMenu").hidden = !open; $("switchButton").setAttribute("aria-expanded", String(open)); }
+$("switchButton").onclick = () => setSwitch($("switchMenu").hidden);
+document.addEventListener("click", e => { if (!e.target.closest("#switch")) setSwitch(false); });
+$("partyNew").addEventListener("submit", async e => {
+  e.preventDefault();
+  const name = $("partyNewName").value.trim(), at = Date.now(); if (!name) return;
+  const id = root.newId("parties");
+  $("partyNewSave").disabled = true;
+  if (await write(()=>root.commit([
+    [`parties/${id}`, {game:"gh", by:S.me, at}], [`parties/${id}/members/${S.email}`, {role:"owner", at}],
+    [`parties/${id}/party/info`, {name, by:S.me, at}], ["accounts/"+S.me, {parties:root.union(id), last:id}, "merge"]
+  ]))) location.assign(backUrl("", id)+"#party");
+  else $("partyNewSave").disabled = false;
+});
+
 // ---------- sign-in ----------
-let joinCode = "", mailLink = ""; // from an invite link, and from a sign-in email
+let joinCode = "", mailLink = "", askedParty = null; // from an invite link, from a sign-in email, and the party named in the address
 function gate(msg, {signIn=false, other=false, finish=false} = {}){
   $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = true; document.body.classList.remove("inside"); $("gate").hidden = false; $("partyName").hidden = true; $("gateTitle").hidden = false; $("status").textContent = "";
-  $("gateMsg").textContent = msg; $("signIn").hidden = !signIn; $("gateOut").hidden = !other;
+  $("gateMsg").textContent = msg; $("gateHome").hidden = true; $("signIn").hidden = !signIn; $("gateOut").hidden = !other;
   $("mailShow").hidden = !signIn; $("mailForm").hidden = !finish;
   $("mailLabel").textContent = finish ? "The address the link was sent to" : "You get an email with a link that signs you in, without a password."; $("mailSend").textContent = finish ? "Finish signing in" : "Send the link";
 }
@@ -1203,7 +1244,7 @@ $("mailForm").addEventListener("submit", async e => {
   try {
     if (mailLink) await finishMail(email);
     else {
-      await store.sendMail(email, backUrl(joinCode));
+      await store.sendMail(email, backUrl(joinCode, askedParty));
       try { localStorage.setItem(MAIL_KEY, email); } catch(err){}
       $("mailForm").hidden = true; $("mailShow").hidden = false; $("mailShow").textContent = "Send it again";
       $("gateMsg").textContent = `We sent a sign-in link to ${email}. Open it on this device. If it isn't there in a few minutes, look in your spam folder.`;
@@ -1222,7 +1263,7 @@ const online = () => { $("offline").hidden = navigator.onLine; };
 addEventListener("online", online); addEventListener("offline", online); online();
 
 function enter(user, role){
-  S.me = user.uid; S.owner = role === "owner";
+  S.me = user.uid; S.email = (user.email||"").toLowerCase(); S.owner = role === "owner"; S.keeper = S.owner && !S.party;
   $("gate").hidden = true; $("gateTitle").hidden = true; $("partyName").hidden = false; $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = false; document.body.classList.add("inside");
   showAccount(user);
   const fail = () => toast("Live updates stopped. Reload the page to reconnect.", 7000);
@@ -1232,6 +1273,9 @@ function enter(user, role){
   });
   db.doc("party/info").onSnapshot(s=>{ S.info = s.exists ? s.data() : null; S.loaded.add("info"); render(); }, fail);
   for (const [name,key] of BK_COLS) list(name, key);
+  if (S.party) root.doc("members/"+S.email).onSnapshot(s=>{ S.keeper = s.exists && s.data().role==="owner"; render(); }, ()=>{});
+  if (S.party) watchParty("");
+  if (account) account.parties.forEach(watchParty);
   if (S.owner){
     db.collection("members").onSnapshot(q=>{ S.members=q.docs.map(d=>({...d.data(), id:d.id})); renderOwner(); }, fail);
     db.collection("invites").onSnapshot(q=>{ S.invites=q.docs.map(d=>({...d.data(), id:d.id})); S.loaded.add("invites"); renderOwner(); }, e=>{ if (e.code==="permission-denied"){ S.invitesOff = true; renderOwner(); } else fail(e); });
@@ -1246,9 +1290,9 @@ function enter(user, role){
     S.loaded.add("people"); render();
   }, fail);
   db.collection("people").onSnapshot(q=>{ q.docs.forEach(d=>{ names[d.id]=d.data().name; }); render(); }, fail);
-  db.doc("book/lists").onSnapshot(s=>{ S.book = s.exists ? JSON.parse(s.data().json) : null; if (S.book) applyBook(S.book); render(); }, fail);
-  db.doc("book/classes").onSnapshot(s=>{ applyClasses(s.exists ? s.data().json : null); render(); }, fail);
-  db.doc("book/pictures").onSnapshot(s=>{ ICONS = s.exists ? JSON.parse(s.data().json) : {}; render(); }, fail);
+  root.doc("book/lists").onSnapshot(s=>{ S.book = s.exists ? JSON.parse(s.data().json) : null; if (S.book) applyBook(S.book); render(); }, fail);
+  root.doc("book/classes").onSnapshot(s=>{ applyClasses(s.exists ? s.data().json : null); render(); }, fail);
+  root.doc("book/pictures").onSnapshot(s=>{ ICONS = s.exists ? JSON.parse(s.data().json) : {}; render(); }, fail);
   render();
 }
 
@@ -1257,21 +1301,61 @@ function enter(user, role){
   try { store = await openStore(); }
   catch(e){ gate("The page couldn't reach Firebase. Check your connection and reload."); return; }
   if (!store){ gate("This tracker isn't connected to its database yet."); return; }
-  db = store.db;
-  const q = new URLSearchParams(location.search), found = q.get("join") || "";
+  root = store.within("");
+  const q = new URLSearchParams(location.search), found = q.get("join") || "", wanted = q.get("party");
   if (/^[A-Za-z0-9]{20,40}$/.test(found)) joinCode = found;
+  if (wanted === "first") askedParty = ""; else if (/^[A-Za-z0-9]{20}$/.test(wanted || "")) askedParty = wanted;
   if (store.isMailLink(location.href)) mailLink = location.href;
   // The sign-in code works once, so it leaves the address bar at once. The invite stays until it's used, so a reload keeps it.
-  const tidy = () => { if (location.search !== new URL(backUrl(joinCode)).search) history.replaceState(null, "", backUrl(joinCode)+location.hash); };
+  const tidy = () => { const to = backUrl(joinCode, askedParty); if (location.search !== new URL(to).search) history.replaceState(null, "", to+location.hash); };
   if (mailLink) tidy();
-  let stop = null, inside = false, joining = false; // joining: the invite link was tried, and its own messages stay on the page
-  async function join(email){
-    const code = joinCode; joinCode = ""; joining = true; tidy(); gate("Joining the campaign…");
-    try { await db.doc("members/"+email).set({role:"player", at:Date.now(), invite:code}); } // the listener below then lets them in
-    catch(e){ if (!inside) gate(e.code==="permission-denied" ? "This invite link doesn't work any more. Ask the person who runs your campaign for a new one." : "Joining didn't work. Check your connection, then open the invite link again.", {other:true}); }
+  let stops = [], inside = false, joining = false, turn = 0; // joining: the invite link was tried, and its own messages stay on the page
+  const memberPath = (id, email) => (id ? `parties/${id}/` : "")+"members/"+email;
+  const once = path => new Promise((ok, no) => { let stop = null, done = false; stop = root.doc(path).onSnapshot(s => { if (done || s.pending) return; done = true; if (stop) stop(); ok(s); }, no); if (done) stop(); });
+
+  // The party in the address, or the one opened last. If they aren't in it, any other party they are in.
+  async function choose(email){
+    const first = askedParty ?? (joinCode ? "" : (account && account.last) || "");
+    if (joinCode) return first;
+    const ids = [...new Set([first, "", ...(account ? account.parties : [])])];
+    for (const id of ids) if (ids.length > 1 && await once(memberPath(id, email)).then(m=>m.exists, ()=>false)) return id;
+    return first;
+  }
+  // Remembers the party for next time. The rules also go by this to let people outside the first party read the book data.
+  const remember = (user, id) => !id && !account || account && account.last===id && (!id || account.parties.includes(id)) ? null
+    : root.commit([["accounts/"+user.uid, id ? {parties:root.union(id), last:id} : {last:id}, "merge"]]);
+
+  async function join(user, email, id){
+    const code = joinCode, member = {role:"player", at:Date.now(), invite:code}; joinCode = ""; joining = true; tidy(); gate("Joining the party…");
+    try { // the listener below then lets them in
+      if (id) await root.commit([[memberPath(id, email), member], ["accounts/"+user.uid, {parties:root.union(id), last:id}, "merge"]]);
+      else await root.doc(memberPath(id, email)).set(member);
+    } catch(e){
+      if (inside) return;
+      gate(e.code==="permission-denied" ? "This invite link doesn't work any more. Ask the person who runs the party for a new one." : "Joining didn't work. Check your connection, then open the invite link again.", {other:true});
+      askedParty = null; tidy(); // so a reload opens a party they're in, if there is one
+      const home = await choose(email);
+      if (!inside && await once(memberPath(home, email)).then(m=>m.exists, ()=>false)){ $("gateHome").href = backUrl("", home || null)+"#home"; $("gateHome").hidden = false; }
+    }
+  }
+  function open(user, email, id){
+    // The player's own invite: they get in as soon as it's added, and are shut out as soon as it's removed.
+    stops.push(root.doc(memberPath(id, email)).onSnapshot(async m => {
+      if (m.pending) return; // joining only counts once the server has accepted it
+      if (m.exists && !inside){
+        inside = true; joinCode = "";
+        try { await remember(user, id); } catch(e){} // the party still opens; only the memory of it is missing
+        if (askedParty !== null && askedParty !== id) toast("You aren't in that party, so another one of yours was opened.", 6000);
+        askedParty = id || account && account.parties.length ? id : null; tidy();
+        S.party = id; db = store.within(id ? `parties/${id}/` : ""); enter(user, m.data().role);
+      }
+      else if (!m.exists && inside) location.reload();
+      else if (!m.exists && joinCode) join(user, email, id);
+      else if (!m.exists && !joining) gate(`${email} isn't on the invite list. Ask the person who runs your party to invite this address. This page opens by itself once they do.`, {other:true});
+    }, () => { if (!inside) gate("Your invite couldn't be checked. Reload the page to try again.", {other:true}); }));
   }
   store.onUser(user => {
-    if (stop){ stop(); stop = null; }
+    stops.forEach(f=>f()); stops = []; account = null; const mine = ++turn;
     joining = false;
     if (inside){ location.reload(); return; } // signed out: start again with nothing left on the page
     if (!user){
@@ -1283,13 +1367,12 @@ function enter(user, role){
     }
     mailLink = "";
     const email = (user.email||"").toLowerCase();
-    // The player's own invite: they get in as soon as it's added, and are shut out as soon as it's removed.
-    stop = db.doc("members/"+email).onSnapshot(m => {
-      if (m.pending) return; // joining only counts once the server has accepted it
-      if (m.exists && !inside){ inside = true; if (joinCode){ joinCode = ""; tidy(); } enter(user, m.data().role); }
-      else if (!m.exists && inside) location.reload();
-      else if (!m.exists && joinCode) join(email);
-      else if (!m.exists && !joining) gate(`${email} isn't on the invite list. Ask the person who runs your campaign to invite this address. This page opens by itself once they do.`, {other:true});
-    }, () => { if (!inside) gate("Your invite couldn't be checked. Reload the page to try again.", {other:true}); });
+    let started = false;
+    const start = async () => { if (started) return; started = true; const id = await choose(email); if (mine === turn) open(user, email, id); };
+    stops.push(root.doc("accounts/"+user.uid).onSnapshot(s => {
+      account = s.exists ? {parties:s.data().parties||[], last:s.data().last||""} : null;
+      if (inside && db && account) { account.parties.forEach(watchParty); renderParties(); }
+      start();
+    }, () => { S.partiesOff = true; start(); })); // the page can be newer than the published rules: the first party has to keep opening
   });
 })();
