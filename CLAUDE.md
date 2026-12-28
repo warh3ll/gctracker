@@ -41,7 +41,7 @@ Ask before going ahead when a choice affects how the party uses the tracker, who
 - The live campaign has no automatic backups. Before a merge that touches data or rules, remind the user to make a save code.
 - `firestore.rules` isn't deployed by merging. The user publishes it by hand in the Firebase console. When it changes, say so at the top of the summary, and say whether to publish before or after the merge.
 - Rules decide who can do what. Hiding a button isn't protection. Each permission change needs tests in `tests/rules.test.js` for what is allowed and what is refused.
-- A new campaign collection must be added to `firestore.rules`, to `COLLECTIONS` in `js/savecode.js`, and to `BK_COLS` and the loaded-collection counts in `js/app.js`. Otherwise backups silently leave it out.
+- A new campaign collection must be added to `firestore.rules`, to `COLLECTIONS` and `ADDED` in `js/savecode.js`, and to `BK_COLS` in `js/app.js`. Otherwise backups silently leave it out.
 - Escape everything users type with `esc()` before putting it in HTML.
 
 ## Tests

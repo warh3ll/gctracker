@@ -6,7 +6,7 @@ import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, collection, writeBa
 setLogLevel("silent");
 let env;
 const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
-const DATA = ["ledger", "achievements", "progress", "notes", "retirements", "townrecords", "party"];
+const DATA = ["ledger", "achievements", "progress", "notes", "retirements", "townrecords", "party", "characters"];
 before(async () => { env = await initializeTestEnvironment({ projectId: "demo-rules", firestore: { host: "127.0.0.1", port: 8080, rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8") } }); });
 after(() => env.cleanup());
 beforeEach(async () => {
@@ -52,6 +52,25 @@ test("players can't sign as someone else", async () => {
   await yes(updateDoc(doc(d, "ledger/x"), { delta: 2 }));
   await no(setDoc(doc(d, "people/someone"), { name: "x" }));
   await yes(setDoc(doc(d, "people/pat"), { name: "Pat" }));
+});
+test("players can't put someone else's name on an edit", async () => {
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "progress/9"), { unlocked: true, unlockedBy: "someone" }); });
+  const d = as("pat", "pat@example.com");
+  for (const f of ["editedBy", "unlockedBy", "choiceBy"]) {
+    await no(updateDoc(doc(d, "ledger/x"), { [f]: "someone" }));
+    await yes(updateDoc(doc(d, "ledger/x"), { [f]: "pat" }));
+    await yes(updateDoc(doc(d, "ledger/x"), { [f]: null }));
+  }
+  await yes(updateDoc(doc(d, "progress/9"), { done: true, by: "pat" })); // someone else's unlock stays on the record
+  await yes(updateDoc(doc(d, "progress/9"), { unlocked: false, unlockedBy: null }));
+});
+test("any player can edit any character, whoever it's assigned to", async () => {
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "characters/c"), { name: "Robin", uid: "someone", by: "someone" }); });
+  const d = as("pat", "pat@example.com");
+  await yes(updateDoc(doc(d, "characters/c"), { level: 2, editedBy: "pat" }));
+  await yes(updateDoc(doc(d, "characters/c"), { uid: "pat", editedBy: "pat" }));
+  await no(setDoc(doc(as("s", "stranger@example.com"), "characters/c"), { name: "x" }));
+  await yes(deleteDoc(doc(d, "characters/c")));
 });
 test("a removed player is shut out", async () => {
   await yes(deleteDoc(doc(as("o", "owner@example.com"), "members/pat@example.com")));

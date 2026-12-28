@@ -41,7 +41,7 @@ async function open(path = "?emulator", reducedMotion = "reduce") {
     await r.fulfill({ contentType: "text/javascript", body: src.replace(popup, "A.signInWithCredential(auth, A.GoogleAuthProvider.credential(window.testToken))") });
   });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  const page = await ctx.newPage();
+  const page = await ctx.newPage(); page.setDefaultTimeout(8000);
   page.errors = []; page.on("pageerror", e => page.errors.push(e.message));
   await page.goto(base + path);
   return page;
@@ -132,11 +132,41 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await go(player, "setup"); await player.selectOption("#suScen", "1"); await player.click('#suPlayers [data-p="4"]'); await until(player, "#suOut", /4 players/);
   assert.ok(await player.locator("#suOut img").count() > 0);
 
+  // characters: one linked to the player's account, one without; anyone can edit either
+  const addChar = async (page, name, level, user, by) => {
+    await page.click("#charFormTitle"); await page.fill("#charName", name); await page.selectOption("#charClass", { index: 1 }); await page.fill("#charLevel", level);
+    if (user) await page.selectOption("#charUser", { label: user }); else await page.fill("#charPlayer", by);
+    assert.equal(await page.locator("#charPlayer").isVisible(), !user);
+    await page.dblclick("#charSave"); await until(page, "#charList li", new RegExp(name)); await page.locator("#charSave").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#charList li").filter({ hasText: name }).count(), 1);
+  };
+  await go(player, "party");
+  assert.deepEqual((await player.locator("#charUser option").allTextContents()).sort(), ["No account", "Olive Owner", "Pat Player (you)"]); // not the old save code's author
+  await addChar(player, "Wren", "3", "Pat Player (you)"); await until(player, "#charList li", /Wren You/);
+  await addChar(player, "Moss <i>", "9", null, "Kim");
+  await go(owner, "party"); await until(owner, "#charList", /Moss <i>/);
+  assert.match(await text(owner, "#charList"), /Wren\s+Tester · level 3 · played by Pat Player[\s\S]*Moss <i>\s+Tester · level 9 · played by Kim/);
+  const char = (page, name) => page.locator("#charList li, #charAwayList li").filter({ hasText: name });
+  await char(owner, "Wren").locator("[data-cedit]").click(); assert.equal(await owner.inputValue("#charName"), "Wren");
+  await owner.fill("#charLevel", "4"); await owner.click("#charSave"); await until(player, "#charList", /Wren[\s\S]*level 4 · played by Pat Player/);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) {
+    await owner.emulateMedia({ colorScheme }); await owner.evaluate(() => scrollTo(0, 0)); await owner.screenshot({ path: `${SHOTS}/characters-phone-${colorScheme}.png` });
+    await owner.setViewportSize({ width: 1280, height: 900 }); await owner.click("#charFormTitle"); await owner.evaluate(() => scrollTo(0, 0)); await owner.screenshot({ path: `${SHOTS}/characters-desktop-${colorScheme}.png` });
+    await owner.setViewportSize({ width: 390, height: 844 }); await owner.screenshot({ path: `${SHOTS}/characters-form-${colorScheme}.png` }); await owner.click("#charFormTitle");
+  }
+  // stepping out of the party, and retiring through the usual form
+  await char(owner, "Moss").locator("[data-cedit]").click(); await owner.uncheck("#charActive"); await owner.click("#charSave");
+  await until(owner, "#charAwayTitle", /\(1\)/); assert.equal(await text(owner, "#charCount"), "1 active");
+  await char(owner, "Wren").locator("[data-cret]").click(); await owner.locator("#tab-retirements").waitFor();
+  assert.deepEqual([await owner.inputValue("#retName"), await owner.inputValue("#retPlayer"), await owner.inputValue("#retLevel")], ["Wren", "Pat Player", "4"]);
+  await owner.uncheck("#retPros"); await owner.click("#retSave"); await until(owner, "#retList", /Wren/);
+  await go(owner, "party"); await until(owner, "#charAwayTitle", /\(2\)/); await owner.click("#charAwayTitle"); assert.match(await text(owner, "#charAwayList"), /Wren[\s\S]*retired/);
+
   // the log shows all of it, names who edited, and can be filtered
   await go(owner, "party"); const note = owner.locator("#noteList li").filter({ hasText: "A note" });
   await note.locator("[data-edit]").click(); await owner.fill("#noteBody", "More"); await owner.click("#noteSave"); await until(owner, "#noteList", /edited .* by Olive Owner/);
   await go(player, "log");
-  for (const re of [/Note edited: A note[\s\S]*Olive Owner/, /Note added: A note[\s\S]*Pat Player/, /Robin retired[\s\S]*Pat Player/, new RegExp(`Scenario ${num},.* completed[\\s\\S]*Pat Player`), /Achievement earned[\s\S]*Pat Player/, /Live test[\s\S]*Pat Player/])
+  for (const re of [/Note edited: A note[\s\S]*Olive Owner/, /Note added: A note[\s\S]*Pat Player/, /Robin retired[\s\S]*Pat Player/, new RegExp(`Scenario ${num},.* completed[\\s\\S]*Pat Player`), /Achievement earned[\s\S]*Pat Player/, /Live test[\s\S]*Pat Player/, /Wren updated[\s\S]*Olive Owner/, /Wren added[\s\S]*Pat Player/])
     await until(player, "#logList li", re).catch(() => assert.fail(`not in the log: ${re}`));
   if (SHOTS) for (const page of ["log", "home"]) {
     await go(player, page);
@@ -152,7 +182,8 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   // an exact restore puts everything back and keeps a copy of what was there
   await go(owner, "data"); await owner.check("#bkWipe");
   const dl = owner.waitForEvent("download");
-  assert.match(await restore(owner, await Save.encode(save)), new RegExp(`all ${n} records match[\\s\\S]*before`));
+  assert.match(await restore(owner, await Save.encode(save)), new RegExp(`all ${n} records match[\\s\\S]*characters were left[\\s\\S]*before`));
+  await go(owner, "party"); assert.equal(await text(owner, "#charAwayTitle"), "Not in the party now (2)"); // an old code never removes characters
   const kept = await Save.decode(await readFile(await (await dl).path(), "utf8"));
   assert.ok(Object.values(kept.collections.notes).some(x => x.title === "A note"));
   await go(player, "retirements"); await until(player, "#retCount", new RegExp(`^${Object.keys(save.collections.retirements).length} retired`));
@@ -163,7 +194,8 @@ test("owner loads the book, restores, invites; player edits live and is shut out
 
   // opening every page writes nothing: the stored campaign is still exactly the old save
   for (const page of ["achievements", "scenarios", "setup", "retirements", "log", "data"]) await go(owner, page);
-  await go(owner, "data"); await owner.click("#bkMake"); await until(owner, "#bkInfo", new RegExp(`^${n} records`));
+  await go(owner, "data"); await owner.click("#bkMake"); await until(owner, "#bkInfo", new RegExp(`^${n + 2} records`));
+  assert.equal(Object.keys((await Save.decode(await owner.inputValue("#bkOut"))).collections.characters).length, 2);
   assert.deepEqual(Save.differences(save, (await Save.decode(await owner.inputValue("#bkOut"))).collections, true), []);
   await owner.click("#menuButton"); await owner.click("#accountButton"); await owner.click("#signOut"); await until(owner, "#gateMsg", /Sign in to open/);
   assert.deepEqual([...owner.errors, ...player.errors], []);
@@ -219,4 +251,19 @@ test("navigation: drawer, bottom bar, page addresses, account menu and desktop s
   for (const w of [900, 899, 320]) { await p.setViewportSize({ width: w, height: 700 }); await width(); }
   assert.deepEqual(p.errors, []);
   await p.context().close();
+});
+
+test("the page keeps working while the published rules don't know about characters", async () => {
+  const url = "http://127.0.0.1:8080/emulator/v1/projects/demo-gctracker:securityRules", now = await readFile(join(ROOT, "firestore.rules"), "utf8");
+  const publish = async content => assert.ok((await fetch(url, { method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content }] } }) })).ok);
+  await publish(now.replaceAll(", 'characters'", ""));
+  try {
+    const p = await open(); await signIn(p, "owner@example.com", "Olive Owner"); await go(p, "party");
+    await until(p, "#charList", /publish the new database rules/); assert.equal(await p.locator("#charBox").isVisible(), false);
+    await until(p, "#status", /scenarios completed/);
+    await p.fill("#repReason", "Older rules"); await p.click("#repUp"); await go(p, "log"); await until(p, "#logList", /Older rules/);
+    await go(p, "data"); await p.click("#bkMake"); await until(p, "#bkInfo", /records/);
+    assert.equal("characters" in (await Save.decode(await p.inputValue("#bkOut"))).collections, false); // the code doesn't claim there are none
+    assert.deepEqual(p.errors, []); await p.context().close();
+  } finally { await publish(now); }
 });

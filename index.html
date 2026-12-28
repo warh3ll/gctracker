@@ -99,6 +99,29 @@
 <!-- PARTY -->
 <section id="tab-party" hidden>
   <div class="panel">
+    <div class="spread"><h3>Party members</h3><span class="meta" id="charCount"></span></div>
+    <ul class="list" id="charList"></ul>
+    <details id="charAway" hidden><summary class="sub" id="charAwayTitle"></summary><ul class="list" id="charAwayList"></ul></details>
+  </div>
+  <details class="panel w" id="charBox">
+    <summary id="charFormTitle">Add a character</summary>
+    <form id="charForm" style="display:grid;gap:14px;margin-top:12px">
+      <input id="charName" placeholder="Character name" aria-label="Character name" maxlength="60" autocomplete="off">
+      <div class="row">
+        <select id="charClass" class="grow1" aria-label="Class"></select>
+        <input id="charLevel" type="number" min="1" max="9" inputmode="numeric" placeholder="Level" aria-label="Level" style="max-width:90px">
+      </div>
+      <div class="row">
+        <select id="charUser" class="grow1" aria-label="Player's account"></select>
+        <input id="charPlayer" class="grow1" placeholder="Played by" aria-label="Played by" maxlength="40" autocomplete="off">
+      </div>
+      <p class="sub" style="margin:0">Players can be picked once they've signed in. Until then, or if they don't use the tracker, type their name. Everyone in the party can edit every character.</p>
+      <p class="sub" style="margin:0" id="charHint"></p>
+      <div class="row"><label class="row sub"><input type="checkbox" id="charActive" checked style="min-height:0"> Active in the party</label><span class="grow1"></span><button class="x" type="button" id="charCancel" hidden>Cancel edit</button><button class="b primary" type="submit" id="charSave">Add character</button></div>
+    </form>
+  </details>
+
+  <div class="panel">
     <div class="spread"><h3>Reputation</h3><span id="repMod" class="chip">Shop prices unchanged</span></div>
     <div class="spread"><span class="big" id="repVal">0</span><span class="sub">Range −20 to +20</span></div>
     <div>
@@ -222,7 +245,7 @@
 <!-- RETIREMENTS -->
 <section id="tab-retirements" hidden>
   <form class="panel w" id="retForm">
-    <div class="spread"><h3 id="retFormTitle">Record a retirement</h3><button class="x" type="button" id="retCancel" hidden>Cancel edit</button></div>
+    <div class="spread"><h3 id="retFormTitle">Record a retirement</h3><button class="x" type="button" id="retCancel" hidden>Cancel</button></div>
     <input id="retName" placeholder="Character name" maxlength="60" autocomplete="off">
     <div class="row">
       <select id="retClass" class="grow1" aria-label="Class"></select>
@@ -262,7 +285,7 @@
 <section id="tab-data" hidden>
   <div class="panel" id="bkPanel">
     <h3>Back up &amp; restore</h3>
-    <p class="sub" style="margin:0">Creates a save code with everything entered here: reputation and prosperity log, gold, achievements, scenarios, retirements, Town Records, notes and the party name. Paste it into another copy of the tracker to restore it.</p>
+    <p class="sub" style="margin:0">Creates a save code with everything entered here: characters, reputation and prosperity log, gold, achievements, scenarios, retirements, Town Records, notes and the party name. Paste it into another copy of the tracker to restore it.</p>
     <div class="row"><button class="b primary" type="button" id="bkMake">Create save code</button><button class="b" type="button" id="bkCopy" disabled>Copy</button><span class="sub" id="bkInfo"></span></div>
     <textarea id="bkOut" readonly spellcheck="false" placeholder="Your save code appears here" style="font:12px/1.35 ui-monospace,Menlo,Consolas,monospace"></textarea>
     <div id="bkRestore" hidden style="display:grid;gap:14px">

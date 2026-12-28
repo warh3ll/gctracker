@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, retChar:null };
 const names = {}; // author id -> name
 let db = null, store = null;
 
@@ -25,6 +25,7 @@ function applyBook(b){
   const cls = $("retClass").value;
   $("retClass").innerHTML = `<option value="">Class…</option>` + CLASSES.map(c=>`<option>${esc(c)}</option>`).join("");
   $("retClass").value = cls;
+  const chr = $("charClass").value; fillCharClass(chr);
 }
 
 // ---------- rules ----------
@@ -83,7 +84,7 @@ function render(){
   const {rep,pros,gold} = totals();
   // party name
   const pn=$("partyName"); if (document.activeElement!==pn) pn.value = (S.info && S.info.name) || "";
-  const loading = S.loaded.size < 7 && db;
+  const loading = !ready() && db;
   $("status").textContent = loading ? "Opening the ledger…" : `${Object.values(S.res).filter(r=>r.done).length} scenarios completed · ${S.ach.length} achievements · ${S.ret.length} retired · ${S.notes.length} notes`;
 
   // reputation
@@ -124,6 +125,7 @@ function render(){
   $("goldNote").textContent = gold>=100 ? "Envelope B threshold reached" : `${100-gold} gold to open envelope B`;
   $("goldDown").disabled = gold<=0;
 
+  renderChars(lvl);
   renderLog();
   renderHome(rep, pros);
 
@@ -167,12 +169,12 @@ function render(){
 }
 
 // ---------- log ----------
-const LOG_ICON = { scenario:"scenarios", achievement:"achievements", retirement:"retirements", town:"town", note:"notes", party:"party" };
+const LOG_ICON = { scenario:"scenarios", achievement:"achievements", character:"party", retirement:"retirements", town:"town", note:"notes", party:"party" };
 const NOBODY = "Not recorded";
 const byline = id => id ? who(id) : NOBODY;
 const whenFull = ms => { if (!ms) return "Date not recorded"; const d = new Date(ms);
   return d.toLocaleString(undefined, {day:"numeric", month:"short", ...(d.getFullYear()===new Date().getFullYear() ? {} : {year:"numeric"}), hour:"2-digit", minute:"2-digit"}); };
-const allUpdates = () => updates({ ledger:S.ledger, achievements:S.ach, progress:S.progList, retirements:S.ret, townrecords:S.tr, notes:S.notes, info:S.info }, n => SC_BY[n] ? `Scenario ${n}, ${SC_BY[n][1]}` : `Scenario ${n}`);
+const allUpdates = () => updates({ ledger:S.ledger, achievements:S.ach, progress:S.progList, retirements:S.ret, townrecords:S.tr, notes:S.notes, characters:S.chars, info:S.info }, n => SC_BY[n] ? `Scenario ${n}, ${SC_BY[n][1]}` : `Scenario ${n}`);
 $("logKind").innerHTML += Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
 const updateRow = (u, time, action="") => `<li>${u.delta===undefined
     ? `<span class="delta"><svg class="ic" aria-hidden="true"><use href="#i-${LOG_ICON[u.kind]||"log"}"/></svg></span>`
@@ -197,6 +199,68 @@ function renderLog(){
 $("logKind").addEventListener("change",renderLog);
 $("logWho").addEventListener("change",renderLog);
 
+// ---------- characters ----------
+// {name, cls, level, uid (account, or null), player (typed name, used without an account), status: active | away | retired}
+const classBadge = cls => { const pic = ICONS["class:"+cls];
+  return `<span class="badge" aria-hidden="true">${pic ? `<img src="data:image/webp;base64,${pic}" alt="">` : esc((Array.from(cls||"")[0]||"?").toUpperCase())}</span>`; };
+const playerOf = c => c.uid ? who(c.uid) : c.player || "";
+function fillCharClass(value){
+  const known = !value || CLASSES.includes(value);
+  $("charClass").innerHTML = `<option value="">Class…</option>` + [...CLASSES, ...(known?[]:[value])].map(c=>`<option>${esc(c)}</option>`).join("");
+  $("charClass").value = value || "";
+}
+function fillCharUser(value){
+  // Accounts have 28-character ids. Other ids are authors from older save codes, who can't sign in.
+  const ids = Object.keys(names).filter(id => /^[A-Za-z0-9]{28}$/.test(id) || id===S.me || id===value).sort((a,b)=>names[a].localeCompare(names[b]));
+  const sel = $("charUser"), opts = `<option value="">No account</option>` + ids.map(id=>`<option value="${esc(id)}">${esc(names[id])}${id===S.me?" (you)":""}</option>`).join("");
+  if (sel.dataset.opts !== opts){ sel.dataset.opts = opts; sel.innerHTML = opts; }
+  sel.value = value || ""; $("charPlayer").hidden = !!sel.value;
+}
+function renderChars(prosLevel){
+  const active = S.chars.filter(c=>c.status==="active").sort((a,b)=>(a.at||0)-(b.at||0)), away = S.chars.filter(c=>c.status!=="active").sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const row = c => `<li class="char">${classBadge(c.cls)}<span class="grow1"><h4>${esc(c.name||"Unnamed")}${c.uid&&c.uid===S.me?' <span class="chip">You</span>':""}</h4>
+      <div class="meta">${[c.cls, c.level&&"level "+c.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired"&&"retired"].filter(Boolean).map(esc).join(" · ")}</div></span>
+      <span class="act"><button class="x w" data-cedit="${esc(c.id)}">Edit</button>${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : rmBtn("characters/"+c.id,"Delete")}</span></li>`;
+  $("charBox").hidden = S.charsOff;
+  $("charList").innerHTML = active.map(row).join("") || `<li class="empty">${S.charsOff ? "Characters aren't switched on yet. The campaign owner needs to publish the new database rules in Firebase."
+    : S.loaded.has("characters") ? "No characters yet. Add the ones you're playing now." : "Loading…"}</li>`;
+  $("charCount").textContent = active.length ? `${active.length} active` : "";
+  $("charAway").hidden = !away.length; $("charAwayTitle").textContent = `Not in the party now (${away.length})`; $("charAwayList").innerHTML = away.map(row).join("");
+  $("charHint").textContent = `New characters can start at up to level ${prosLevel}, the city's prosperity level.`;
+  fillCharUser($("charUser").value);
+}
+function resetCharForm(){
+  S.charEditing = null; $("charName").value = $("charLevel").value = $("charPlayer").value = ""; fillCharClass(""); fillCharUser(""); $("charActive").checked = true;
+  $("charFormTitle").textContent = "Add a character"; $("charSave").textContent = "Add character"; $("charCancel").hidden = true; $("charHint").hidden = false; $("charBox").open = false;
+}
+$("charCancel").onclick = resetCharForm;
+$("charUser").addEventListener("change", e => { $("charPlayer").hidden = !!e.target.value; });
+$("charForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("charName").value.trim(), lv = parseInt($("charLevel").value,10), uid = $("charUser").value || null;
+  if (!name){ toast("Give the character a name first."); return; }
+  if (!$("charClass").value && CLASSES.length){ toast("Choose the character's class."); return; }
+  const old = S.chars.find(c=>c.id===S.charEditing), on = $("charActive").checked;
+  const data = { name, cls:$("charClass").value, level:Number.isFinite(lv)?clamp(lv,1,9):1, uid, player:uid ? "" : $("charPlayer").value.trim(), status:on ? "active" : old&&old.status==="retired" ? "retired" : "away" };
+  const id = S.charEditing;
+  $("charSave").disabled = true; // a double tap must not add the character twice
+  write(() => id ? db.doc("characters/"+id).update({...data, editedBy:S.me, editedAt:Date.now()}) : db.collection("characters").add({...data, by:S.me, at:Date.now()})).then(ok=>{ $("charSave").disabled = false; if (ok) resetCharForm(); });
+});
+document.addEventListener("click", e => {
+  const ed = e.target.closest("[data-cedit]"), rt = e.target.closest("[data-cret]"), c = (ed||rt) && S.chars.find(x=>x.id===(ed ? ed.dataset.cedit : rt.dataset.cret));
+  if (!c) return;
+  if (ed){
+    S.charEditing = c.id; $("charName").value = c.name||""; $("charLevel").value = c.level||""; $("charPlayer").value = c.player||""; fillCharClass(c.cls); fillCharUser(c.uid); $("charActive").checked = c.status==="active";
+    $("charFormTitle").textContent = "Edit "+(c.name||"character"); $("charSave").textContent = "Save changes"; $("charCancel").hidden = false; $("charHint").hidden = true; $("charBox").open = true;
+    $("charBox").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"});
+  } else {
+    // Retiring goes through the usual form. The character leaves the party when that's saved.
+    resetRetForm(); S.retChar = c.id;
+    $("retName").value = c.name||""; $("retClass").value = c.cls||""; $("retPlayer").value = playerOf(c); $("retLevel").value = c.level||"";
+    $("retFormTitle").textContent = "Retire "+(c.name||"character"); $("retCancel").hidden = false; location.hash = "retirements";
+  }
+});
+
 // ---------- home ----------
 function dayName(ms){
   if (!ms) return "Date not recorded";
@@ -206,7 +270,7 @@ function dayName(ms){
     : d.toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long", ...(d.getFullYear()===now.getFullYear() ? {} : {year:"numeric"})});
 }
 function renderHome(rep, pros){
-  const loading = S.loaded.size < 7;
+  const loading = !ready();
   // reputation: the bar grows from the middle, left when negative
   $("homeRep").textContent = (rep>0?"+":"")+fmtN(rep);
   const m = priceMod(rep), bar = $("homeRepBar"), w = Math.abs(rep)/20*50;
@@ -247,7 +311,7 @@ function renderSetup(){
   fillSuSelect();
   const av=SCEN.filter(r=>S.res[r[0]]&&S.res[r[0]].state==="available").map(r=>r[0]);
   $("suAvail").innerHTML = av.length ? "Available now: "+av.map(n=>`<button class="x" data-su="${n}">#${n}</button>`).join(" ") : "";
-  if (suN===null && SCEN.length && S.loaded.size===7) suN = av.length?av[0]:SCEN[0][0];
+  if (suN===null && SCEN.length && ready()) suN = av.length?av[0]:SCEN[0][0];
   if (suN!==null) $("suScen").value=String(suN);
   document.querySelectorAll("#suPlayers button").forEach(b=>b.setAttribute("aria-pressed",String(parseInt(b.dataset.p,10)===suP)));
   const d=SETUP[suN]; const out=$("suOut");
@@ -607,7 +671,7 @@ $("noteForm").addEventListener("submit", e=>{
   }
 });
 
-function resetRetForm(){ S.retEditing=null; $("retProsRow").hidden=false; $("retPros").checked=true; ["retName","retPlayer","retLevel","retPerks","retQuest","retNotes"].forEach(i=>$(i).value=""); $("retClass").value=""; $("retDone").checked=false; $("retFormTitle").textContent="Record a retirement"; $("retSave").textContent="Save to town records"; $("retCancel").hidden=true; }
+function resetRetForm(){ S.retEditing=S.retChar=null; $("retProsRow").hidden=false; $("retPros").checked=true; ["retName","retPlayer","retLevel","retPerks","retQuest","retNotes"].forEach(i=>$(i).value=""); $("retClass").value=""; $("retDone").checked=false; $("retFormTitle").textContent="Record a retirement"; $("retSave").textContent="Save to town records"; $("retCancel").hidden=true; }
 $("retCancel").onclick = resetRetForm;
 $("retForm").addEventListener("submit", e=>{
   e.preventDefault();
@@ -619,9 +683,10 @@ $("retForm").addEventListener("submit", e=>{
   if (S.retEditing){ const id=S.retEditing;
     write(()=>db.doc("retirements/"+id).update({...data, editedAt:Date.now(), editedBy:S.me})).then(ok=>{ if(ok) resetRetForm(); });
   } else {
-    const addPros = $("retPros").checked;
+    const addPros = $("retPros").checked, charId = S.retChar;
     write(()=>db.collection("retirements").add({...data, by:S.me, at:Date.now()})).then(async ok=>{
       if(!ok) return;
+      if (charId) await write(()=>db.doc("characters/"+charId).update({status:"retired"}));
       if (addPros) { await write(()=>db.collection("ledger").add({track:"pros", delta:1, reason:"Retirement: "+name, by:S.me, at:Date.now()})); toast("Saved. Prosperity +1."); }
       resetRetForm();
     });
@@ -638,7 +703,7 @@ document.addEventListener("click", e=>{
   const re = e.target.closest("[data-redit]");
   if (re){ const r=S.ret.find(x=>x.id===re.dataset.redit); if(!r) return;
     $("retProsRow").hidden=true; $("retPerks").value=(r.perks||r.perks===0)?r.perks:"";
-    S.retEditing=r.id; $("retName").value=r.name||""; $("retClass").value=r.cls||""; $("retPlayer").value=r.player||""; $("retLevel").value=r.level||""; $("retQuest").value=r.quest||""; $("retNotes").value=r.notes||""; $("retDone").checked=!!r.done;
+    S.retChar=null; S.retEditing=r.id; $("retName").value=r.name||""; $("retClass").value=r.cls||""; $("retPlayer").value=r.player||""; $("retLevel").value=r.level||""; $("retQuest").value=r.quest||""; $("retNotes").value=r.notes||""; $("retDone").checked=!!r.done;
     $("retFormTitle").textContent="Edit retirement"; $("retSave").textContent="Save changes"; $("retCancel").hidden=false;
     $("retForm").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"}); return; }
   const bk = e.target.closest("[data-book]");
@@ -704,10 +769,11 @@ $("bookFile").onchange = async e => {
 };
 
 // ---------- backup / restore ----------
-const BK_COLS = [["ledger","ledger"],["achievements","ach"],["progress","progList"],["notes","notes"],["retirements","ret"],["townrecords","tr"]];
+const BK_COLS = [["ledger","ledger"],["achievements","ach"],["progress","progList"],["notes","notes"],["retirements","ret"],["townrecords","tr"],["characters","chars"]];
+const ready = () => S.loaded.size > BK_COLS.length; // every collection, and the party record
 function bkData(){
   const c = {};
-  for (const [name,key] of BK_COLS){ c[name] = {}; for (const {id,...rec} of S[key]) c[name][id] = rec; }
+  for (const [name,key] of BK_COLS){ if (name==="characters" && S.charsOff) continue; c[name] = {}; for (const {id,...rec} of S[key]) c[name][id] = rec; }
   c.party = S.info ? { info: S.info } : {};
   const obj = { app:"gloomhaven-tracker", format:1, exportedAt:new Date().toISOString(), collections:c };
   c.people = Object.fromEntries(Object.keys(Save.authors(obj)).filter(id=>names[id]).map(id=>[id,{name:names[id]}]));
@@ -719,7 +785,7 @@ async function makeCode(){
   $("bkInfo").textContent = Save.count(obj)+" records, "+code.length+" characters";
   return code;
 }
-$("bkMake").onclick = () => { if (S.loaded.size < 7) toast("Still loading. Try again in a moment."); else makeCode(); };
+$("bkMake").onclick = () => { if (!ready()) toast("Still loading. Try again in a moment."); else makeCode(); };
 $("bkCopy").onclick = async () => {
   const el = $("bkOut"); el.focus(); el.select();
   try { await navigator.clipboard.writeText(el.value); toast("Save code copied."); }
@@ -745,31 +811,31 @@ async function bkRead(){
   if (!n){ $("bkMsg").textContent = "That save code is empty."; return; }
   const by = Save.authors(obj), unknown = Object.keys(by).filter(id=>!names[id]);
   bkPlan = { obj, unknown };
-  const size = k => Object.keys(c[k]).length;
-  $("bkPlan").innerHTML = `<p class="sub" style="margin:0">This code holds ${n} records: ${size("ledger")} log entries, ${size("achievements")} achievements, ${size("progress")} scenarios, ${size("retirements")} retirements, ${size("townrecords")} Town Records entries, ${size("notes")} notes${c.party.info?" and the party name":""}.</p>`
+  const size = k => Object.keys(c[k]||{}).length;
+  $("bkPlan").innerHTML = `<p class="sub" style="margin:0">This code holds ${n} records: ${size("ledger")} log entries, ${size("achievements")} achievements, ${size("progress")} scenarios, ${size("retirements")} retirements, ${size("townrecords")} Town Records entries, ${size("notes")} notes, ${size("characters")} characters${c.party.info?" and the party name":""}.</p>`
     + unknown.map((id,i)=>`<label class="sub" style="display:grid;gap:4px">Who made these ${by[id]} entries?<input data-author="${i}" maxlength="80" value="${esc((c.people&&c.people[id]&&c.people[id].name) || (unknown.length===1?names[S.me]:"") || "")}"></label>`).join("");
   $("bkPlan").hidden = $("bkCancel").hidden = false;
   $("bkImport").textContent = `Restore ${n} records now`; $("bkMsg").textContent = "";
 }
 async function bkWrite(){
   const { obj, unknown } = bkPlan, exact = $("bkWipe").checked, ops = [];
-  for (const name of Save.COLLECTIONS) for (const [id,rec] of Object.entries(obj.collections[name])) ops.push([name+"/"+id, rec]);
-  if (exact) for (const [name,key] of BK_COLS) for (const d of S[key]) if (!(d.id in obj.collections[name])) ops.push([name+"/"+d.id, null]);
+  for (const name of Save.COLLECTIONS) for (const [id,rec] of Object.entries(obj.collections[name]||{})) ops.push([name+"/"+id, rec]);
+  if (exact) for (const [name,key] of BK_COLS) if (obj.collections[name]) for (const d of S[key]) if (!(d.id in obj.collections[name])) ops.push([name+"/"+d.id, null]);
   unknown.forEach((id,i)=>{ const v = document.querySelector(`[data-author="${i}"]`).value.trim(); if (v) ops.push(["people/"+id, {name:v}]); });
-  let kept = "";
+  let kept = exact && !obj.collections.characters && S.chars.length ? " The code is older than the character list, so your characters were left as they are." : "";
   if (Save.count(bkData())){
     download(`gloomhaven-save-code-before-restore-${new Date().toISOString().slice(0,10)}.txt`, await makeCode());
-    kept = " A save code of what was here before is in the box above, and was downloaded.";
+    kept += " A save code of what was here before is in the box above, and was downloaded.";
   }
   if (!await write(()=>db.commit(ops))){ $("bkMsg").textContent = "The restore failed, so nothing was changed. Try again."; return; }
   bkReset();
   try {
-    const diff = Save.differences(obj, await db.readAll(Save.COLLECTIONS), exact);
+    const diff = Save.differences(obj, await db.readAll(Save.COLLECTIONS.filter(c=>obj.collections[c])), exact);
     $("bkMsg").textContent = (diff.length ? `Restored, but ${diff.length} records don't match the code: ${diff.slice(0,5).join(", ")}.` : `Restored and checked: all ${Save.count(obj)} records match the code.`) + kept;
   } catch(e){ $("bkMsg").textContent = "Restored, but the check couldn't run. Reload the page and look it over." + kept; }
 }
 $("bkImport").onclick = async () => {
-  if (S.loaded.size < 7){ toast("Still loading. Try again in a moment."); return; }
+  if (!ready()){ toast("Still loading. Try again in a moment."); return; }
   $("bkImport").disabled = true;
   try { await (bkPlan ? bkWrite() : bkRead()); } finally { $("bkImport").disabled = false; }
 };
@@ -794,7 +860,10 @@ function enter(user, role){
   $("gate").hidden = true; $("gateTitle").hidden = true; $("partyName").hidden = false; $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = false; document.body.classList.add("inside");
   showAccount(user);
   const fail = () => toast("Live updates stopped. Reload the page to reconnect.", 7000);
-  const list = (name, key) => db.collection(name).onSnapshot(q=>{ S[key]=q.docs.map(d=>({...d.data(), id:d.id})); S.loaded.add(name); render(); }, fail);
+  const list = (name, key) => db.collection(name).onSnapshot(q=>{ S[key]=q.docs.map(d=>({...d.data(), id:d.id})); S.loaded.add(name); render(); }, e=>{
+    // The page can be newer than the published rules. Everything else has to keep working until they catch up.
+    if (name==="characters" && e.code==="permission-denied"){ S.charsOff = true; S.loaded.add(name); render(); } else fail(e);
+  });
   db.doc("party/info").onSnapshot(s=>{ S.info = s.exists ? s.data() : null; S.loaded.add("info"); render(); }, fail);
   for (const [name,key] of BK_COLS) list(name, key);
   if (S.owner) db.collection("members").onSnapshot(q=>{ S.members=q.docs.map(d=>({...d.data(), id:d.id})); renderOwner(); }, fail);
