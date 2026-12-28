@@ -183,6 +183,10 @@ label.row.sub{flex-wrap:nowrap}
 #perkList li{align-items:flex-start}
 #perkList .boxes{display:flex;gap:2px;flex:none;min-width:92px}
 #perkList label{display:grid;place-items:center;width:30px;height:30px;cursor:pointer}
-#perkList input{min-height:0;width:20px;height:20px;margin:0;accent-color:var(--brass)}
+#perkList input,.ticks input{min-height:0;width:20px;height:20px;margin:0;accent-color:var(--brass)}
 #perkList .grow1{padding-top:3px}
 #perkList .all{color:var(--muted)}
+.ticks label{display:flex;flex:1;align-items:center;gap:12px;min-width:0;cursor:pointer}
+.ticks input{flex:none}
+.itembox{max-height:46vh}
+#tab-character summary{cursor:pointer}

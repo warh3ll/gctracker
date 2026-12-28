@@ -3,6 +3,7 @@ import * as Save from "./savecode.js";
 import { updates, KINDS } from "./feed.js";
 import * as Char from "./character.js";
 import * as Perks from "./perks.js";
+import * as Gear from "./gear.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -295,7 +296,7 @@ for (const el of sheetTexts){
 }
 function renderSheet(prosLevel = levelOf(totals().pros)){
   const id = charHash();
-  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = ""; S.sheetId = id; }
+  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("itemSlot").value = ""; S.sheetId = id; }
   if (!id) return;
   const c = sheetChar();
   $("sheet").hidden = !c; $("sheetNone").hidden = !!c;
@@ -318,7 +319,7 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   $("checkDown").disabled = s.checks<=0; $("checkUp").disabled = s.checks>=Char.MAX_CHECKS;
   $("perkTotal").textContent = s.perks.total; $("extraVal").textContent = s.extra; $("extraDown").disabled = s.extra<=0;
   $("perkFrom").textContent = `${s.perks.level} from levels · ${s.perks.goals} from battle goals · ${s.perks.extra} from retirements`;
-  renderPerks(c, s);
+  renderPerks(c, s); renderSkills(c, s); renderItems(c);
   for (const el of sheetTexts) if (!el.dataset.dirty && document.activeElement!==el) el.value = c[el.dataset.field] || "";
 }
 function renderPerks(c, s){
@@ -339,6 +340,46 @@ $("perkList").addEventListener("change", e => {
   const c = sheetChar(), cls = c && findClass(c.cls); if (!cls || !e.target.dataset.perk) return;
   // One field per class, so a mark never touches another class's marks.
   saveChar(c.id, {["perkMarks."+cls.id]: Perks.setMark(c, cls, parseInt(e.target.dataset.perk,10), e.target.checked)}).then(ok => { if (!ok) renderSheet(); });
+});
+const cardText = x => `<span class="grow1">${esc(x.name)}</span><span class="meta">${Number.isInteger(x.level) ? "level "+x.level : esc(x.level)} · initiative ${esc(x.initiative)}</span>`;
+function renderSkills(c, s){
+  const cls = findClass(c.cls), list = $("skillList");
+  $("skillLeft").hidden = !cls;
+  if (!cls || !(cls.cards||[]).length){
+    list.innerHTML = `<li class="empty">${!CLASS_FILE ? S.owner ? "Load the class data file on the Data page to see this class's cards." : "The campaign owner hasn't loaded the class data yet." : c.cls ? `There are no cards for “${esc(c.cls)}”.` : "Choose this character's class to see its cards."}</li>`;
+    $("skillLeft").hidden = $("skillStart").hidden = $("skillLater").hidden = true; return;
+  }
+  const k = Gear.skills(c, cls, s.level);
+  $("skillLeft").textContent = k.left<0 ? `${k.chosen} chosen, ${-k.left} too many` : k.left ? `${k.left} left to choose` : s.level===1 ? "Choose from level 2" : "All chosen";
+  $("skillLeft").className = "chip" + (k.left<0 ? " bad" : "");
+  const focus = document.activeElement && document.activeElement.dataset.card;
+  list.innerHTML = k.open.map(x=>`<li><label><input type="checkbox" data-card="${x.id}" ${k.owned.has(x.id)?"checked":""}>${cardText(x)}</label></li>`).join("") || `<li class="empty">Each new level gives one more card. The ones to choose from appear here.</li>`;
+  if (focus){ const el = list.querySelector(`[data-card="${focus}"]`); if (el) el.focus({preventScroll:true}); }
+  for (const [box, cards] of [["skillStart", k.start], ["skillLater", k.later]]){ $(box).hidden = !cards.length; $(box+"List").innerHTML = cards.map(x=>`<li>${cardText(x)}</li>`).join(""); }
+}
+$("skillList").addEventListener("change", e => {
+  const c = sheetChar(), cls = c && findClass(c.cls); if (!cls || !e.target.dataset.card) return;
+  saveChar(c.id, {["cards."+cls.id]: Gear.setCard(c, cls, parseInt(e.target.dataset.card,10), e.target.checked)}).then(ok => { if (!ok) renderSheet(); });
+});
+$("itemSlot").innerHTML += Object.entries(Gear.SLOTS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+function renderItems(c){
+  const all = CLASS_FILE && CLASS_FILE.items || [], {rep, pros} = totals(), mine = Gear.itemsOf(c), byId = new Map(all.map(i=>[i.id,i]));
+  const about = i => `<span class="num">${String(i.id).padStart(3,"0")}</span><span class="grow1"><div>${esc(i.name)}</div><div class="meta">${[Gear.SLOTS[i.slot]||i.slot, Gear.price(i, priceMod(rep))+" gold"].filter(Boolean).map(esc).join(" · ")}`;
+  $("itemCount").textContent = mine.length || "";
+  $("itemList").innerHTML = mine.sort((a,b)=>a-b).map(id=>{ const i = byId.get(id);
+    return `<li>${i ? about(i)+"</div></span>" : `<span class="num">${id}</span><span class="grow1">Item ${id}</span>`}<button class="x w" data-itemrm="${id}">Remove</button></li>`; }).join("") || `<li class="empty">No items yet.</li>`;
+  $("itemAdd").hidden = !all.length;
+  const q = $("itemSearch").value, slot = $("itemSlot").value, found = Gear.findItems(all, q, slot, levelOf(pros));
+  $("itemFound").innerHTML = found.map(i=>{ const used = Gear.inUse(i.id, S.chars), out = used>=i.count, has = mine.includes(i.id);
+    return `<li>${about(i)} · ${out ? "all copies in use" : `${i.count-used} of ${i.count} left`}</div></span>${has ? `<span class="got">✓ Owned</span>` : `<button class="b w" data-itemadd="${i.id}" ${out?"disabled":""}>Add</button>`}</li>`; }).join("")
+    || (q.trim() || slot ? `<li class="empty">Nothing for sale matches.</li>` : "");
+}
+$("itemSearch").addEventListener("input", () => { const c = sheetChar(); if (c) renderItems(c); });
+$("itemSlot").addEventListener("change", () => { const c = sheetChar(); if (c) renderItems(c); });
+$("sheet").addEventListener("click", e => {
+  const add = e.target.closest("[data-itemadd]"), rm = e.target.closest("[data-itemrm]"), c = (add||rm) && sheetChar(); if (!c) return;
+  const id = parseInt(add ? add.dataset.itemadd : rm.dataset.itemrm, 10), rest = Gear.itemsOf(c).filter(x=>x!==id);
+  saveChar(c.id, {items: add ? [...rest, id] : rest});
 });
 const amount = el => { const n = parseInt(el.value,10); if (n>0) return n; toast("Type an amount first."); el.focus(); return 0; };
 function changeBy(el, sign, fields){
@@ -850,7 +891,7 @@ function renderOwner(){
   $("bookState").textContent = missing ? "Not loaded yet. Choose the book data file."
     : S.book ? `Loaded: ${SCEN.length} scenarios, ${Object.keys(ICONS).length} pictures. Choose a file to replace it.` : "Checking…";
   const unmatched = CLASS_FILE ? CLASSES.filter(n=>!findClass(n)) : [];
-  $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons and perk lists."
+  $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons, perks, skills and items."
     : `Loaded: ${CLASS_FILE.classes.length} classes.${unmatched.length ? ` No match for these names in the book data: ${unmatched.join(", ")}.` : ""} Choose a file to replace it.`;
   $("memberList").innerHTML = [...S.members].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>
     `<li><span class="grow1"><div style="overflow-wrap:anywhere">${esc(m.id)}</div><div class="meta">${m.role==="owner"?"Owner":"Player"}</div></span>${m.role==="owner"?"":rmBtn("members/"+m.id)}</li>`).join("");
