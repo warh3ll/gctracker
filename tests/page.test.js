@@ -31,8 +31,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-async function open(path = "?emulator") {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+async function open(path = "?emulator", reducedMotion = "reduce") {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, reducedMotion });
   // The same SDK files that gstatic serves, from the installed package, so the test needs no network.
   await ctx.route("https://www.gstatic.com/firebasejs/**", async r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: await readFile(join(ROOT, "node_modules/firebase", new URL(r.request().url()).pathname.split("/").pop())) }));
   await ctx.route("**/js/store.js", async r => {
@@ -60,7 +60,7 @@ async function go(page, name) {
   await page.locator(`#tab-${name}`).waitFor(); await page.locator("#sidebar").waitFor({ state: "hidden" });
 }
 async function restore(page, code) {
-  await go(page, "notes"); await page.fill("#bkIn", code); await page.click("#bkImport");
+  await go(page, "data"); await page.fill("#bkIn", code); await page.click("#bkImport");
   await until(page, "#bkImport", /records now/); await page.click("#bkImport");
   await until(page, "#bkMsg", /Restored|failed/); return text(page, "#bkMsg");
 }
@@ -76,6 +76,7 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   const owner = await open(); await signIn(owner, "owner@example.com", "Olive Owner");
   await until(owner, "#bookMissing", /isn't loaded/);
   await owner.click("#menuButton"); await owner.locator("#accountPhoto").waitFor(); await owner.click("#drawerClose");
+  await go(owner, "data");
   await owner.setInputFiles("#bookFile", { name: "book.json", mimeType: "application/json", buffer: Buffer.from(book) });
   await until(owner, "#bookState", /Loaded:/);
 
@@ -86,11 +87,11 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   assert.equal(await text(owner, "#repVal"), "+" + totals("rep"));
   assert.match(await text(owner, "#prosChecks"), new RegExp(`^${totals("pros")} of`));
   assert.equal(await text(owner, "#goldVal"), totals("gold") + " gold");
-  await until(owner, "#logList li >> nth=0", /Olive Owner/); // old entries got the owner's name
+  await go(owner, "log"); await until(owner, "#logList li >> nth=0", /Olive Owner/); // old entries got the owner's name
   assert.equal(await owner.inputValue("#partyName"), save.collections.party.info.name);
   assert.match(await text(owner, "#status"), new RegExp(`^${Object.values(save.collections.progress).filter(p => p.done).length} scenarios completed`));
 
-  for (const tab of ["party", "achievements", "scenarios", "setup", "retirements", "notes"]) {
+  for (const tab of ["party", "achievements", "scenarios", "setup", "retirements", "log", "data"]) {
     await go(owner, tab);
     const w = await owner.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.ok(w[0] <= w[1], `${tab} is wider than the phone: ${w}`);
@@ -104,11 +105,12 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await player.locator("#app").waitFor(); // opens by itself
   await until(player, "#status", /scenarios completed/);
   assert.equal(await player.locator("#ownerPanel").isVisible(), false);
-  await go(player, "notes"); assert.equal(await player.locator("#bkRestore").isVisible(), false);
+  await go(player, "data"); assert.equal(await player.locator("#bkMake").isVisible(), true);
+  for (const id of ["#bkRestore", "#bookPanel"]) assert.equal(await player.locator(id).isVisible(), false);
 
   await go(player, "party"); await player.fill("#repReason", "Live test"); await player.click("#repUp");
-  await until(owner, "#logList li >> nth=0", /Live test[\s\S]*Pat Player/);
-  assert.equal(await text(owner, "#repVal"), "+" + (totals("rep") + 1));
+  await go(owner, "log"); await until(owner, "#logList li >> nth=0", /Live test[\s\S]*Pat Player/);
+  await go(owner, "party"); assert.equal(await text(owner, "#repVal"), "+" + (totals("rep") + 1));
 
   // every kind of edit, as the player
   await go(player, "scenarios");
@@ -117,13 +119,25 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await go(player, "achievements");
   const add = player.locator("#bookList [data-book]").first(), earned = parseInt(await text(player, "#bookCount"));
   await add.click(); await until(player, "#bookCount", new RegExp(`^${earned + 1} of`));
-  await go(player, "notes"); await player.fill("#noteTitle", "A note"); await player.click("#noteSave"); await until(player, "#noteList", /A note/);
+  await go(player, "party"); await player.click("#noteFormTitle"); await player.fill("#noteTitle", "A note"); await player.click("#noteSave"); await until(player, "#noteList", /A note/);
   await go(player, "retirements"); await player.fill("#retName", "Robin"); await player.selectOption("#retClass", { index: 1 }); await player.click("#retSave"); await until(player, "#retList", /Robin/);
   await go(player, "setup"); await player.selectOption("#suScen", "1"); await player.click('#suPlayers [data-p="4"]'); await until(player, "#suOut", /4 players/);
   assert.ok(await player.locator("#suOut img").count() > 0);
 
+  // the log shows all of it, names who edited, and can be filtered
+  await go(owner, "party"); const note = owner.locator("#noteList li").filter({ hasText: "A note" });
+  await note.locator("[data-edit]").click(); await owner.fill("#noteBody", "More"); await owner.click("#noteSave"); await until(owner, "#noteList", /edited .* by Olive Owner/);
+  await go(player, "log");
+  for (const re of [/Note edited: A note[\s\S]*Olive Owner/, /Note added: A note[\s\S]*Pat Player/, /Robin retired[\s\S]*Pat Player/, new RegExp(`Scenario ${num},.* completed[\\s\\S]*Pat Player`), /Achievement earned[\s\S]*Pat Player/, /Live test[\s\S]*Pat Player/])
+    await until(player, "#logList li", re).catch(() => assert.fail(`not in the log: ${re}`));
+  if (SHOTS) await player.screenshot({ path: `${SHOTS}/log-player.png`, fullPage: true });
+  await player.selectOption("#logKind", "note"); assert.equal(await player.locator("#logList li").count(), 2);
+  await player.selectOption("#logWho", "Olive Owner"); assert.equal(await player.locator("#logList li").count(), 1);
+  await player.selectOption("#logKind", "rep"); await player.selectOption("#logWho", "Pat Player");
+  const undo = player.locator("#logList [data-rm]"); await undo.click(); await undo.click(); await until(player, "#logList", /No changes match/);
+
   // an exact restore puts everything back and keeps a copy of what was there
-  await go(owner, "notes"); await owner.check("#bkWipe");
+  await go(owner, "data"); await owner.check("#bkWipe");
   const dl = owner.waitForEvent("download");
   assert.match(await restore(owner, await Save.encode(save)), new RegExp(`all ${n} records match[\\s\\S]*before`));
   const kept = await Save.decode(await readFile(await (await dl).path(), "utf8"));
@@ -133,12 +147,17 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await go(owner, "party");
   const rm = owner.locator('[data-rm="members/pat@example.com"]'); await rm.click(); await rm.click();
   await until(player, "#gateMsg", /isn't on the invite list/);
+
+  // opening every page writes nothing: the stored campaign is still exactly the old save
+  for (const page of ["achievements", "scenarios", "setup", "retirements", "log", "data"]) await go(owner, page);
+  await go(owner, "data"); await owner.click("#bkMake"); await until(owner, "#bkInfo", new RegExp(`^${n} records`));
+  assert.deepEqual(Save.differences(save, (await Save.decode(await owner.inputValue("#bkOut"))).collections, true), []);
   await owner.click("#menuButton"); await owner.click("#accountButton"); await owner.click("#signOut"); await until(owner, "#gateMsg", /Sign in to open/);
   assert.deepEqual([...owner.errors, ...player.errors], []);
 });
 
 test("navigation: drawer, bottom bar, page addresses, account menu and desktop sidebar", async () => {
-  const p = await open("?emulator#setup"); await p.locator("#signIn").waitFor();
+  const p = await open("?emulator#setup", "no-preference"); await p.locator("#signIn").waitFor();
   for (const id of ["#sidebar", "#bottomBar"]) assert.equal(await p.locator(id).isVisible(), false); // nothing to navigate until signed in
   await signIn(p, "owner@example.com", "Olive Owner"); await p.locator("#app").waitFor();
   const shown = () => p.locator("section:visible").evaluateAll(l => l.map(s => s.id).join());
@@ -148,6 +167,8 @@ test("navigation: drawer, bottom bar, page addresses, account menu and desktop s
   assert.equal(await p.locator('#pages [aria-current="page"]').getAttribute("href"), "#scenarios");
   await p.goBack(); await p.locator("#tab-setup").waitFor(); assert.equal(await shown(), "tab-setup");
   await p.reload(); await p.locator("#tab-setup").waitFor();
+  await p.evaluate(() => { location.hash = "notes"; }); assert.equal(await p.locator("#noteList").isVisible(), true); // old links still find the notes
+  await p.goBack(); await p.locator("#tab-setup").waitFor();
 
   const sidebar = p.locator("#sidebar"), menu = p.locator("#menuButton");
   assert.equal(await sidebar.isVisible(), false);

@@ -16,9 +16,9 @@ Never commit book scans, artwork, the book data file, save codes, backups, playe
 4. In Firestore's **Data** tab, start a collection called `members`. Add a document whose ID is your own Google address in lowercase, with one text field: `role` = `owner`.
 5. The web app settings from Project settings are already in `js/firebase-config.js`. Replace them if you move to another Firebase project.
 6. In this repository's Settings > Pages, deploy from the `main` branch, root folder.
-7. Open <https://warh3ll.github.io/gctracker/> and sign in. At the bottom of the Party page, load the book data file. In Notes, restore your save code. Then invite your players from the Party page.
+7. Open <https://warh3ll.github.io/gctracker/> and sign in. On the Data page, load the book data file and restore your save code. Then invite your players from the Party page.
 
-The free plan has no automatic backups, so make a save code after each session (Notes > Back up & restore).
+The free plan has no automatic backups, so make a save code after each session (Data > Back up & restore).
 
 ## How it fits together
 
@@ -27,6 +27,7 @@ The free plan has no automatic backups, so make a save code after each session (
 | `index.html`, `css/style.css` | The page |
 | `js/app.js` | Pages, rules and sign-in screens |
 | `js/store.js` | Everything that talks to Firebase |
+| `js/feed.js` | The list of updates shown in the log |
 | `js/savecode.js` | Reading, writing and checking save codes |
 | `firestore.rules` | Who can read and change what. Publish it again in the console whenever it changes |
 

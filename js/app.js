@@ -1,5 +1,6 @@
 import { openStore } from "./store.js";
 import * as Save from "./savecode.js";
+import { updates, KINDS } from "./feed.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -123,18 +124,7 @@ function render(){
   $("goldNote").textContent = gold>=100 ? "Envelope B threshold reached" : `${100-gold} gold to open envelope B`;
   $("goldDown").disabled = gold<=0;
 
-  // log
-  const log = [...S.ledger].sort((a,b)=>(b.at||0)-(a.at||0));
-  const shown = S.showAllLog ? log : log.slice(0,12);
-  const label = {rep:"reputation", pros:"prosperity", gold:"gold donated"};
-  $("logList").innerHTML = shown.length ? shown.map(e=>{
-    const d=Number(e.delta)||0;
-    return `<li><span class="delta ${d>0?"up":"down"}">${d>0?"+":"−"}${Math.abs(d)}</span>
-      <span class="grow1"><div>${esc(label[e.track]||e.track)}${e.reason?` · ${esc(e.reason)}`:""}</div><div class="meta">${esc(who(e.by))} · ${when(e.at)}</div></span>
-      ${rmBtn("ledger/"+e.id,"Undo")}</li>`;
-  }).join("") : `<li class="empty">Changes to reputation, prosperity and donations appear here, with who made them and why.</li>`;
-  $("logMore").hidden = log.length<=12;
-  $("logMore").textContent = S.showAllLog ? "Show recent" : `Show all ${log.length}`;
+  renderLog();
 
   // achievements
   const achRow = a => `<li><span class="grow1"><div>${esc(a.name)}</div><div class="meta">${esc(who(a.by))} · ${when(a.at)}</div></span>${rmBtn("achievements/"+a.id)}</li>`;
@@ -150,7 +140,7 @@ function render(){
   const ns = [...S.notes].sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0) || (b.at||0)-(a.at||0));
   $("noteList").innerHTML = ns.length ? ns.map(n=>`<li class="note"><span class="grow1">
       <h4>${n.pinned?'<span class="pin" title="Pinned">◆ </span>':""}${esc(n.title||"Untitled note")}</h4>
-      <div class="meta">${esc(who(n.by))} · ${when(n.at)}${n.editedAt?" · edited "+when(n.editedAt):""}</div>
+      <div class="meta">${esc(who(n.by))} · ${when(n.at)}${n.editedAt?" · edited "+when(n.editedAt)+(n.editedBy?" by "+esc(who(n.editedBy)):""):""}</div>
       ${n.body?`<p>${esc(n.body)}</p>`:""}</span>
       <span class="row" style="flex-wrap:nowrap"><button class="x w" data-edit="${esc(n.id)}">Edit</button>${rmBtn("notes/"+n.id,"Delete")}</span></li>`).join("")
     : `<li class="empty">Rumours, quest hooks, sealed-envelope reminders, who owes whom gold: write them here so the whole party sees them.</li>`;
@@ -164,7 +154,7 @@ function render(){
       <div class="meta">${[r.cls, r.level?("level "+r.level):"", (r.perks||r.perks===0)&&r.perks!==""?(r.perks+" perk"+(r.perks===1?"":"s")):"", r.player?("played by "+r.player):""].filter(Boolean).map(esc).join(" · ")}</div>
       ${r.quest?`<div class="meta">Personal quest: ${esc(r.quest)}</div>`:""}
       ${r.notes?`<p>${esc(r.notes)}</p>`:""}
-      <div class="meta">Recorded ${when(r.at)} by ${esc(who(r.by))}${r.editedAt?" · edited "+when(r.editedAt):""}</div></span>
+      <div class="meta">Recorded ${when(r.at)} by ${esc(who(r.by))}${r.editedAt?" · edited "+when(r.editedAt)+(r.editedBy?" by "+esc(who(r.editedBy)):""):""}</div></span>
       <span class="row" style="flex-wrap:nowrap"><button class="x w" data-redit="${esc(r.id)}">Edit</button>${rmBtn("retirements/"+r.id,"Delete")}</span></li>`).join("")
     : `<li class="empty">No retirements yet. When a character retires, record them here so the party's history stays in one place.</li>`;
 
@@ -174,6 +164,36 @@ function render(){
   renderBook();
   renderOwner();
 }
+
+// ---------- log ----------
+const LOG_ICON = { scenario:"scenarios", achievement:"achievements", retirement:"retirements", town:"town", note:"notes", party:"party" };
+const NOBODY = "Not recorded";
+const byline = id => id ? who(id) : NOBODY;
+const whenFull = ms => { if (!ms) return "Date not recorded"; const d = new Date(ms);
+  return d.toLocaleString(undefined, {day:"numeric", month:"short", ...(d.getFullYear()===new Date().getFullYear() ? {} : {year:"numeric"}), hour:"2-digit", minute:"2-digit"}); };
+const allUpdates = () => updates({ ledger:S.ledger, achievements:S.ach, progress:S.progList, retirements:S.ret, townrecords:S.tr, notes:S.notes, info:S.info }, n => SC_BY[n] ? `Scenario ${n}, ${SC_BY[n][1]}` : `Scenario ${n}`);
+$("logKind").innerHTML += Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+function renderLog(){
+  const all = allUpdates();
+  // By name, because one person can have two ids: their account's and one from an older save code.
+  const people = [...new Set(all.map(u=>byline(u.by)))].sort((a,b)=>(a===NOBODY)-(b===NOBODY) || a.localeCompare(b));
+  const sel = $("logWho"), opts = `<option value="">Everyone</option>` + people.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  if (sel.dataset.opts !== opts){ const v = sel.value; sel.dataset.opts = opts; sel.innerHTML = opts; sel.value = people.includes(v) ? v : ""; }
+  const kind = $("logKind").value, person = sel.value;
+  const log = all.filter(u => (!kind || u.kind===kind) && (!person || byline(u.by)===person));
+  const shown = S.showAllLog ? log : log.slice(0,50);
+  $("logList").innerHTML = shown.length ? shown.map(u=>`<li>${u.delta===undefined
+      ? `<span class="delta"><svg class="ic" aria-hidden="true"><use href="#i-${LOG_ICON[u.kind]||"log"}"/></svg></span>`
+      : `<span class="delta ${u.delta>0?"up":"down"}">${u.delta>0?"+":"−"}${Math.abs(u.delta)}</span>`}
+      <span class="grow1"><div class="wrapany">${esc(u.title)}${u.detail?` · ${esc(u.detail)}`:""}</div><div class="meta"><b>${esc(byline(u.by))}</b> · ${whenFull(u.at)}</div></span>
+      ${u.undo?rmBtn(u.undo,"Undo"):""}</li>`).join("")
+    : `<li class="empty">${all.length ? "No changes match." : "Everything the party records appears here, with who made the change and when."}</li>`;
+  $("logCount").textContent = all.length ? `${log.length} of ${all.length}` : "";
+  $("logMore").hidden = log.length<=50;
+  $("logMore").textContent = S.showAllLog ? "Show recent" : `Show all ${log.length}`;
+}
+$("logKind").addEventListener("change",renderLog);
+$("logWho").addEventListener("change",renderLog);
 
 // ---------- Setup ----------
 const icon=(n,sz)=>ICONS[n]?`<img src="data:image/webp;base64,${ICONS[n]}" alt="" width="${sz||40}" height="${sz||40}" style="object-fit:contain;flex:none">`:"";
@@ -265,14 +285,14 @@ async function markTR(i, on){
     if (!ok) return;
     const got = [];
     for (const g of (e.gives||[])){
-      if (g.scen){ await setProg(g.scen, {unlocked:true}); got.push(scenName(g.scen)+" unlocked"); }
+      if (g.scen){ await setUnlocked(g.scen, true); got.push(scenName(g.scen)+" unlocked"); }
       else got.push(g.text);
     }
     toast(got.length ? "Marked read. " + got.join(". ") + "." : "Marked read.", 7000);
   } else {
     const ok = await write(() => db.doc("townrecords/"+id).delete());
     if (!ok) return;
-    for (const g of (e.gives||[])) if (g.scen) await setProg(g.scen, {unlocked:false});
+    for (const g of (e.gives||[])) if (g.scen) await setUnlocked(g.scen, false);
   }
 }
 
@@ -439,6 +459,7 @@ function setProg(n, patch){
   const { id, ...cur } = S.prog[n] || {};
   return write(() => db.doc("progress/" + n).set({ ...cur, ...patch }));
 }
+const setUnlocked = (n, on) => setProg(n, on ? { unlocked: true, unlockedAt: Date.now(), unlockedBy: S.me } : { unlocked: false, unlockedAt: null, unlockedBy: null });
 function completeScenario(n, on){
   const before = S.res;
   const { id, ...cur } = S.prog[n] || {};
@@ -469,10 +490,12 @@ function showPage(name){
   document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-"+name);
   try{ localStorage.setItem("gh-tab",name); }catch(e){}
 }
-const hashPage = () => { const h = location.hash.slice(1); return PAGES.includes(h) ? h : null; };
+const MOVED = { notes: "party" }; // pages that used to exist
+const realPage = p => PAGES.includes(p = MOVED[p] || p) ? p : null;
+const hashPage = () => realPage(location.hash.slice(1));
 addEventListener("hashchange", () => { const p = hashPage(); if (!p) return; showPage(p); closeDrawer(); scrollTo(0,0); });
 (()=>{ let t=null; try{ t=localStorage.getItem("gh-tab"); }catch(e){}
-  const page = hashPage() || (PAGES.includes(t) ? t : PAGES[0]);
+  const page = hashPage() || realPage(t) || PAGES[0];
   history.replaceState(null, "", "#"+page); showPage(page); })();
 
 // On a phone the sidebar is a drawer. While it's open the rest of the page can't be reached.
@@ -534,14 +557,14 @@ $("achForm").addEventListener("submit", e=>{
   e.preventDefault(); const name=$("achName").value.trim(); if(!name) return;
   write(()=>db.collection("achievements").add({name, kind:$("achKind").value, by:S.me, at:Date.now()})).then(ok=>{ if(ok) $("achName").value=""; });
 });
-function resetNoteForm(){ S.editing=null; $("noteTitle").value=""; $("noteBody").value=""; $("notePin").checked=false; $("noteFormTitle").textContent="New note"; $("noteSave").textContent="Save note"; $("noteCancel").hidden=true; }
+function resetNoteForm(){ S.editing=null; $("noteTitle").value=""; $("noteBody").value=""; $("notePin").checked=false; $("noteFormTitle").textContent="New note"; $("noteSave").textContent="Save note"; $("noteCancel").hidden=true; $("noteBox").open=false; }
 $("noteCancel").onclick = resetNoteForm;
 $("noteForm").addEventListener("submit", e=>{
   e.preventDefault();
   const title=$("noteTitle").value.trim(), body=$("noteBody").value.trim(), pinned=$("notePin").checked;
   if(!title && !body) { toast("Write a title or some text first."); return; }
   if (S.editing){ const id=S.editing;
-    write(()=>db.doc("notes/"+id).update({title, body, pinned, editedAt:Date.now()})).then(ok=>{ if(ok) resetNoteForm(); });
+    write(()=>db.doc("notes/"+id).update({title, body, pinned, editedAt:Date.now(), editedBy:S.me})).then(ok=>{ if(ok) resetNoteForm(); });
   } else {
     write(()=>db.collection("notes").add({title, body, pinned, by:S.me, at:Date.now()})).then(ok=>{ if(ok) resetNoteForm(); });
   }
@@ -557,7 +580,7 @@ $("retForm").addEventListener("submit", e=>{
   const pk=parseInt($("retPerks").value,10);
   const data={ name, cls:$("retClass").value, player:$("retPlayer").value.trim(), level:Number.isFinite(lv)?clamp(lv,1,9):null, perks:Number.isFinite(pk)?clamp(pk,0,30):null, quest:$("retQuest").value.trim(), notes:$("retNotes").value.trim(), done:$("retDone").checked };
   if (S.retEditing){ const id=S.retEditing;
-    write(()=>db.doc("retirements/"+id).update({...data, editedAt:Date.now()})).then(ok=>{ if(ok) resetRetForm(); });
+    write(()=>db.doc("retirements/"+id).update({...data, editedAt:Date.now(), editedBy:S.me})).then(ok=>{ if(ok) resetRetForm(); });
   } else {
     const addPros = $("retPros").checked;
     write(()=>db.collection("retirements").add({...data, by:S.me, at:Date.now()})).then(async ok=>{
@@ -600,16 +623,16 @@ document.addEventListener("click", e=>{
   const ed = e.target.closest("[data-edit]");
   if (ed){ const n=S.notes.find(x=>x.id===ed.dataset.edit); if(!n) return;
     S.editing=n.id; $("noteTitle").value=n.title||""; $("noteBody").value=n.body||""; $("notePin").checked=!!n.pinned;
-    $("noteFormTitle").textContent="Edit note"; $("noteSave").textContent="Save changes"; $("noteCancel").hidden=false;
-    $("noteForm").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"}); return;
+    $("noteFormTitle").textContent="Edit note"; $("noteSave").textContent="Save changes"; $("noteCancel").hidden=false; $("noteBox").open=true;
+    $("noteBox").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"}); return;
   }
   if (S.confirm){ S.confirm=null; render(); }
 });
 document.addEventListener("change", e=>{
   const ch = e.target.closest("select[data-choice]");
-  if (ch){ const v = parseInt(ch.value,10); setProg(CHOOSER,{ choice: Number.isFinite(v) ? v : null }); return; }
+  if (ch){ const v = parseInt(ch.value,10); setProg(CHOOSER, Number.isFinite(v) ? { choice: v, choiceAt: Date.now(), choiceBy: S.me } : { choice: null, choiceAt: null, choiceBy: null }); return; }
   const ul = e.target.closest("input[data-unlock]");
-  if (ul){ setProg(parseInt(ul.dataset.unlock,10),{ unlocked: ul.checked }); return; }
+  if (ul){ setUnlocked(parseInt(ul.dataset.unlock,10), ul.checked); return; }
 });
 
 // ---------- players and book data (owner only) ----------
@@ -617,9 +640,9 @@ function renderOwner(){
   const missing = S.book === null;
   $("bookMissing").hidden = !missing;
   $("bookMissing").textContent = S.owner
-    ? "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. Load the file at the bottom of the Party page."
+    ? "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. Load the file on the Data page."
     : "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. The campaign owner can load it.";
-  $("ownerPanel").hidden = $("bkRestore").hidden = !S.owner;
+  $("ownerPanel").hidden = $("bookPanel").hidden = $("bkRestore").hidden = !S.owner;
   if (!S.owner) return;
   $("bookState").textContent = missing ? "Not loaded yet. Choose the book data file."
     : S.book ? `Loaded: ${SCEN.length} scenarios, ${Object.keys(ICONS).length} pictures. Choose a file to replace it.` : "Checking…";

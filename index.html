@@ -22,6 +22,9 @@
   <symbol id="i-setup" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11M3 6l1.500 1.500L7 4.500M3 12l1.500 1.500L7 10.500M3 18l1.500 1.500L7 16.500"/></symbol>
   <symbol id="i-retirements" viewBox="0 0 24 24"><path d="M6 21V10a6 6 0 0112 0v11M3.500 21h17M12 9v6M9.500 11.500h5"/></symbol>
   <symbol id="i-notes" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.500 12h7M8.500 16h5"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></symbol>
+  <symbol id="i-data" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.500" ry="3"/><path d="M4.500 6v12c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3V6M4.500 12c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3"/></symbol>
+  <symbol id="i-town" viewBox="0 0 24 24"><path d="M12 6c-2-1.500-5-2-8.500-2v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4C17 4 14 4.500 12 6zM12 6v14"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></symbol>
 </svg>
 
@@ -35,7 +38,8 @@
     <a href="#scenarios"><svg class="ic" aria-hidden="true"><use href="#i-scenarios"/></svg>Scenarios</a>
     <a href="#setup"><svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup</a>
     <a href="#retirements"><svg class="ic" aria-hidden="true"><use href="#i-retirements"/></svg>Retirements</a>
-    <a href="#notes"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg>Notes</a>
+    <a href="#log"><svg class="ic" aria-hidden="true"><use href="#i-log"/></svg>Log</a>
+    <a href="#data"><svg class="ic" aria-hidden="true"><use href="#i-data"/></svg>Data</a>
   </nav>
   <div id="account">
     <div id="accountMenu" hidden>
@@ -107,10 +111,15 @@
     </div>
   </div>
 
-  <div class="panel">
-    <div class="spread"><h3>Party log</h3><button class="x" id="logMore" hidden>Show all</button></div>
-    <ul class="list" id="logList"></ul>
-  </div>
+  <div class="panel"><h3>Notes</h3><ul class="list" id="noteList"></ul></div>
+  <details class="panel w" id="noteBox">
+    <summary id="noteFormTitle">New note</summary>
+    <form id="noteForm" style="display:grid;gap:14px;margin-top:12px">
+    <input id="noteTitle" placeholder="Title (e.g. A stranger's warning)" maxlength="100">
+    <textarea id="noteBody" placeholder="What happened, who said what, what to remember next session…" maxlength="8000"></textarea>
+    <div class="row"><label class="row sub"><input type="checkbox" id="notePin" style="min-height:0"> Pin to top</label><span class="grow1"></span><button class="x" type="button" id="noteCancel" hidden>Cancel edit</button><button class="b primary" type="submit" id="noteSave">Save note</button></div>
+    </form>
+  </details>
 
   <div class="panel" id="ownerPanel" hidden>
     <h3>Players</h3>
@@ -120,9 +129,6 @@
       <button class="b primary" type="submit">Invite</button>
     </form>
     <ul class="list" id="memberList"></ul>
-    <h3>Book data</h3>
-    <p class="sub" style="margin:0" id="bookState"></p>
-    <input type="file" id="bookFile" accept=".json,application/json" aria-label="Load the book data file">
   </div>
 </section>
 
@@ -214,15 +220,21 @@
     <ul class="list" id="trList"></ul></div>
 </section>
 
-<!-- NOTES -->
-<section id="tab-notes" hidden>
-  <form class="panel w" id="noteForm">
-    <div class="spread"><h3 id="noteFormTitle">New note</h3><button class="x" type="button" id="noteCancel" hidden>Cancel edit</button></div>
-    <input id="noteTitle" placeholder="Title (e.g. A stranger's warning)" maxlength="100">
-    <textarea id="noteBody" placeholder="What happened, who said what, what to remember next session…" maxlength="8000"></textarea>
-    <div class="row"><label class="row sub"><input type="checkbox" id="notePin" style="min-height:0"> Pin to top</label><span class="grow1"></span><button class="b primary" type="submit" id="noteSave">Save note</button></div>
-  </form>
-  <div class="panel"><h3>Notes</h3><ul class="list" id="noteList"></ul></div>
+<!-- LOG -->
+<section id="tab-log" hidden>
+  <div class="panel">
+    <div class="spread"><h3>Party log</h3><span class="meta" id="logCount"></span></div>
+    <div class="row">
+      <select id="logKind" class="grow1" aria-label="Type of change"><option value="">All changes</option></select>
+      <select id="logWho" class="grow1" aria-label="Made by"><option value="">Everyone</option></select>
+    </div>
+    <ul class="list" id="logList"></ul>
+    <button class="b" id="logMore" type="button" hidden>Show all</button>
+  </div>
+</section>
+
+<!-- DATA -->
+<section id="tab-data" hidden>
   <div class="panel" id="bkPanel">
     <h3>Back up &amp; restore</h3>
     <p class="sub" style="margin:0">Creates a save code with everything entered here: reputation and prosperity log, gold, achievements, scenarios, retirements, Town Records, notes and the party name. Paste it into another copy of the tracker to restore it.</p>
@@ -237,6 +249,11 @@
     <div class="row"><button class="b primary" type="button" id="bkImport">Restore</button><button class="b" type="button" id="bkCancel" hidden>Cancel</button></div>
     <p class="sub" id="bkMsg" role="status" style="margin:0"></p>
     </div>
+  </div>
+  <div class="panel" id="bookPanel" hidden>
+    <h3>Book data</h3>
+    <p class="sub" style="margin:0" id="bookState"></p>
+    <input type="file" id="bookFile" accept=".json,application/json" aria-label="Load the book data file">
   </div>
 </section>
 </div>

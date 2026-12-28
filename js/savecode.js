@@ -51,8 +51,10 @@ export function differences(save, stored, exact) {
   return out;
 }
 
+// How many records each person made, edited or unlocked.
 export function authors(save) {
   const n = {};
-  for (const c of COLLECTIONS) for (const r of Object.values(save.collections[c] || {})) if (typeof r.by === "string" && r.by) n[r.by] = (n[r.by] || 0) + 1;
+  for (const c of COLLECTIONS) for (const r of Object.values(save.collections[c] || {}))
+    for (const id of new Set([r.by, r.editedBy, r.unlockedBy, r.choiceBy])) if (typeof id === "string" && id) n[id] = (n[id] || 0) + 1;
   return n;
 }
