@@ -16,7 +16,7 @@ Never commit book scans, artwork, the book data file, save codes, backups, playe
 4. In Firestore's **Data** tab, start a collection called `members`. Add a document whose ID is your own Google address in lowercase, with one text field: `role` = `owner`.
 5. The web app settings from Project settings are already in `js/firebase-config.js`. Replace them if you move to another Firebase project.
 6. In this repository's Settings > Pages, deploy from the `main` branch, root folder.
-7. Open <https://warh3ll.github.io/gctracker/> and sign in. On the Data page, load the book data file and restore your save code. Then invite your players from the Party page.
+7. Open <https://warh3ll.github.io/gctracker/> and sign in. On the Data page, load the book data file and the class data file, and restore your save code. Then invite your players from the Party page.
 
 The free plan has no automatic backups, so make a save code after each session (Data > Back up & restore).
 
@@ -28,9 +28,14 @@ The free plan has no automatic backups, so make a save code after each session (
 | `js/app.js` | Pages, rules and sign-in screens |
 | `js/store.js` | Everything that talks to Firebase |
 | `js/character.js` | Character sheet rules shared by all classes |
+| `js/perks.js` | Class icons and perk lists, read from the private class data file |
 | `js/feed.js` | The list of updates shown on Home and in the log |
 | `js/savecode.js` | Reading, writing and checking save codes |
 | `firestore.rules` | Who can read and change what. Publish it again in the console whenever it changes |
+
+## Class data
+
+Class icons and perks aren't in this repository. `node tools/class-data.mjs <folder>` builds a private file from the open-source [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) project. The folder has to be outside this repository. The campaign owner loads the file on the Data page.
 
 ## Tests
 

@@ -168,7 +168,8 @@ label.row.sub{flex-wrap:nowrap}
 .next .chip:hover{box-shadow:0 0 0 1px var(--brass)}
 /* characters */
 .badge{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--brass-soft);font:1.5rem/1 var(--display)}
-.badge img{width:34px;height:34px;object-fit:contain}
+.badge i{width:32px;height:32px;background:var(--ink);-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+@media (forced-colors:active){.badge i{forced-color-adjust:none;background:CanvasText}}
 .char h4{margin:0;font-size:17px;overflow-wrap:anywhere}
 .char .act{gap:0}
 #charAway summary{cursor:pointer}
@@ -179,3 +180,9 @@ label.row.sub{flex-wrap:nowrap}
 #sheetHead .grow1{min-width:150px}
 #tab-character .split .panel{align-content:start}
 #tab-character input[type=number]{width:90px}
+#perkList li{align-items:flex-start}
+#perkList .boxes{display:flex;gap:2px;flex:none;min-width:92px}
+#perkList label{display:grid;place-items:center;width:30px;height:30px;cursor:pointer}
+#perkList input{min-height:0;width:20px;height:20px;margin:0;accent-color:var(--brass)}
+#perkList .grow1{padding-top:3px}
+#perkList .all{color:var(--muted)}

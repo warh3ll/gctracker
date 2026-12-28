@@ -2,6 +2,7 @@ import { openStore } from "./store.js";
 import * as Save from "./savecode.js";
 import { updates, KINDS } from "./feed.js";
 import * as Char from "./character.js";
+import * as Perks from "./perks.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -203,12 +204,21 @@ $("logWho").addEventListener("change",renderLog);
 
 // ---------- characters ----------
 // {name, cls, level, uid (account, or null), player (typed name, used without an account), status: active | away | retired}
-const classBadge = cls => { const pic = ICONS["class:"+cls];
-  return `<span class="badge" aria-hidden="true">${pic ? `<img src="data:image/webp;base64,${pic}" alt="">` : esc((Array.from(cls||"")[0]||"?").toUpperCase())}</span>`; };
+let CLASS_FILE = null, findClass = Perks.classFinder(null);
+const iconStyle = document.head.appendChild(document.createElement("style")); // each icon once, however often it's shown
+function applyClasses(text){
+  try { CLASS_FILE = text ? Perks.readClassFile(JSON.parse(text)) : null; } catch(e){ CLASS_FILE = null; }
+  findClass = Perks.classFinder(CLASS_FILE);
+  iconStyle.textContent = (CLASS_FILE ? CLASS_FILE.classes : []).filter(c=>c.icon).map(c=>`.ci-${c.id}{--icon:url("data:image/svg+xml;base64,${c.icon}")}`).join("\n");
+  fillCharClass($("charClass").value);
+}
+const classBadge = name => { const c = findClass(name);
+  return `<span class="badge" aria-hidden="true">${c && c.icon ? `<i class="ci-${c.id}"></i>` : esc((Array.from(name||"")[0]||"?").toUpperCase())}</span>`; };
 const playerOf = c => c.uid ? who(c.uid) : c.player || "";
 function fillCharClass(value){
-  const known = !value || CLASSES.includes(value);
-  $("charClass").innerHTML = `<option value="">Class…</option>` + [...CLASSES, ...(known?[]:[value])].map(c=>`<option>${esc(c)}</option>`).join("");
+  const all = CLASSES.length ? CLASSES : CLASS_FILE ? CLASS_FILE.classes.map(c=>c.names[0]||c.id).sort() : [];
+  const known = !value || all.includes(value);
+  $("charClass").innerHTML = `<option value="">Class…</option>` + [...all, ...(known?[]:[value])].map(c=>`<option>${esc(c)}</option>`).join("");
   $("charClass").value = value || "";
 }
 function fillCharUser(value){
@@ -241,7 +251,7 @@ $("charForm").addEventListener("submit", e => {
   e.preventDefault();
   const name = $("charName").value.trim(), lv = parseInt($("charLevel").value,10), uid = $("charUser").value || null;
   if (!name){ toast("Give the character a name first."); return; }
-  if (!$("charClass").value && CLASSES.length){ toast("Choose the character's class."); return; }
+  if (!$("charClass").value && $("charClass").options.length>1){ toast("Choose the character's class."); return; }
   const old = S.chars.find(c=>c.id===S.charEditing), on = $("charActive").checked;
   const data = { name, cls:$("charClass").value, level:Number.isFinite(lv)?clamp(lv,1,9):1, uid, player:uid ? "" : $("charPlayer").value.trim(), status:on ? "active" : old&&old.status==="retired" ? "retired" : "away" };
   const id = S.charEditing;
@@ -291,8 +301,8 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   $("sheet").hidden = !c; $("sheetNone").hidden = !!c;
   $("sheetNoneText").textContent = S.loaded.has("characters") ? "This character isn't in the tracker." : "Loading…";
   if (!c) return;
-  const s = Char.sheet(c, prosLevel);
-  $("sheetHead").innerHTML = `${classBadge(c.cls)}<span class="grow1"><h2>${esc(c.name||"Unnamed")}</h2><div class="sub">${[c.cls, "level "+s.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired" ? "retired" : c.status==="away" && "not in the party now"].filter(Boolean).map(esc).join(" · ")}</div></span>
+  const s = Char.sheet(c, prosLevel), cls = findClass(c.cls);
+  $("sheetHead").innerHTML = `${classBadge(c.cls)}<span class="grow1"><h2>${esc(c.name||"Unnamed")}</h2><div class="sub">${[c.cls, "level "+s.level, playerOf(c)&&"played by "+playerOf(c), c.status==="retired" ? "retired" : c.status==="away" && "not in the party now"].filter(Boolean).map(esc).join(" · ")}</div>${cls ? `<div class="sub">${[cls.hp && cls.hp[s.level-1] && cls.hp[s.level-1]+" hit points", cls.hand && "hand of "+cls.hand+" cards"].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</span>
     <span class="row"><button class="x w" data-cedit="${esc(c.id)}">Edit</button>${c.status==="active" ? `<button class="x w" data-cret="${esc(c.id)}">Retire</button>` : ""}</span>`;
   $("xpVal").textContent = s.xp; $("xpBar").style.width = s.progress*100+"%";
   $("xpNext").textContent = s.next===null ? "Highest level" : s.earned ? `Level ${s.level+1} reached` : `${s.next-s.xp} to level ${s.level+1}`;
@@ -308,8 +318,28 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   $("checkDown").disabled = s.checks<=0; $("checkUp").disabled = s.checks>=Char.MAX_CHECKS;
   $("perkTotal").textContent = s.perks.total; $("extraVal").textContent = s.extra; $("extraDown").disabled = s.extra<=0;
   $("perkFrom").textContent = `${s.perks.level} from levels · ${s.perks.goals} from battle goals · ${s.perks.extra} from retirements`;
+  renderPerks(c, s);
   for (const el of sheetTexts) if (!el.dataset.dirty && document.activeElement!==el) el.value = c[el.dataset.field] || "";
 }
+function renderPerks(c, s){
+  const cls = findClass(c.cls), list = $("perkList");
+  $("perkMarked").hidden = !cls;
+  if (!cls){
+    list.innerHTML = `<li class="empty">${CLASS_FILE ? (c.cls ? `There's no perk list for “${esc(c.cls)}”.` : "Choose this character's class to see its perks.") : S.owner ? "Load the class data file on the Data page to see this class's perks." : "The campaign owner hasn't loaded the class data yet."}</li>`;
+    return;
+  }
+  const m = Perks.marks(c, cls), used = m.reduce((a,b)=>a+b,0), over = used - s.perks.total;
+  $("perkMarked").textContent = over>0 ? `${used} marked, ${over} more than earned` : over<0 ? `${-over} left to mark` : `All ${used} marked`;
+  $("perkMarked").className = "chip" + (over>0 ? " bad" : "");
+  const focus = document.activeElement && document.activeElement.dataset.perk; // keep the keyboard's place when the list is redrawn
+  list.innerHTML = cls.perks.map((p,i)=>`<li><span class="boxes">${Array.from({length:p.count},(_,k)=>`<label><input type="checkbox" data-perk="${i}.${k}" ${k<m[i]?"checked":""} aria-label="${esc(p.text)}${p.count>1?` (${k+1} of ${p.count})`:""}"></label>`).join("")}</span><span class="grow1${m[i]>=p.count?" all":""}">${esc(p.text)}</span></li>`).join("");
+  if (focus){ const el = list.querySelector(`[data-perk="${focus}"]`); if (el) el.focus({preventScroll:true}); }
+}
+$("perkList").addEventListener("change", e => {
+  const c = sheetChar(), cls = c && findClass(c.cls); if (!cls || !e.target.dataset.perk) return;
+  // One field per class, so a mark never touches another class's marks.
+  saveChar(c.id, {["perkMarks."+cls.id]: Perks.setMark(c, cls, parseInt(e.target.dataset.perk,10), e.target.checked)}).then(ok => { if (!ok) renderSheet(); });
+});
 const amount = el => { const n = parseInt(el.value,10); if (n>0) return n; toast("Type an amount first."); el.focus(); return 0; };
 function changeBy(el, sign, fields){
   const c = sheetChar(), n = c && amount(el); if (!n) return;
@@ -819,6 +849,9 @@ function renderOwner(){
   if (!S.owner) return;
   $("bookState").textContent = missing ? "Not loaded yet. Choose the book data file."
     : S.book ? `Loaded: ${SCEN.length} scenarios, ${Object.keys(ICONS).length} pictures. Choose a file to replace it.` : "Checking…";
+  const unmatched = CLASS_FILE ? CLASSES.filter(n=>!findClass(n)) : [];
+  $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons and perk lists."
+    : `Loaded: ${CLASS_FILE.classes.length} classes.${unmatched.length ? ` No match for these names in the book data: ${unmatched.join(", ")}.` : ""} Choose a file to replace it.`;
   $("memberList").innerHTML = [...S.members].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>
     `<li><span class="grow1"><div style="overflow-wrap:anywhere">${esc(m.id)}</div><div class="meta">${m.role==="owner"?"Owner":"Player"}</div></span>${m.role==="owner"?"":rmBtn("members/"+m.id)}</li>`).join("");
 }
@@ -834,9 +867,17 @@ $("bookFile").onchange = async e => {
   e.target.value = "";
   let b;
   try { b = JSON.parse(await f.text()); if (b.app!=="gloomhaven-tracker-book" || !Array.isArray(b.lists.scenarios) || !b.pictures) throw 0; }
-  catch(err){ toast("That isn't the book data file."); return; }
+  catch(err){ toast(b && b.app==="gloomhaven-tracker-classes" ? "That's the class data file. Load it under Class data." : "That isn't the book data file."); return; }
   // Stored as text because Firestore can't hold lists inside lists.
   if (await write(()=>db.commit([["book/lists",{json:JSON.stringify(b.lists)}],["book/pictures",{json:JSON.stringify(b.pictures)}]]))) toast("Book data loaded.");
+};
+
+$("classFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  e.target.value = "";
+  let b;
+  try { b = Perks.readClassFile(JSON.parse(await f.text())); } catch(err){ toast("That isn't the class data file."); return; }
+  if (await write(()=>db.commit([["book/classes",{json:JSON.stringify(b)}]]))) toast("Class data loaded.");
 };
 
 // ---------- backup / restore ----------
@@ -943,6 +984,7 @@ function enter(user, role){
   db.doc("people/"+S.me).onSnapshot(s=>{ if (!s.exists || s.data().name!==myName) db.doc("people/"+S.me).set({name:myName}).catch(()=>{}); }, fail);
   db.collection("people").onSnapshot(q=>{ q.docs.forEach(d=>{ names[d.id]=d.data().name; }); render(); }, fail);
   db.doc("book/lists").onSnapshot(s=>{ S.book = s.exists ? JSON.parse(s.data().json) : null; if (S.book) applyBook(S.book); render(); }, fail);
+  db.doc("book/classes").onSnapshot(s=>{ applyClasses(s.exists ? s.data().json : null); render(); }, fail);
   db.doc("book/pictures").onSnapshot(s=>{ ICONS = s.exists ? JSON.parse(s.data().json) : {}; render(); }, fail);
   render();
 }
