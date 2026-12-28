@@ -14,7 +14,7 @@ Never commit book scans, artwork, the book data file, save codes, backups, playe
 2. Authentication: turn on the **Google** sign-in method, then add `warh3ll.github.io` under Settings > Authorized domains.
 3. Firestore Database: create a database in production mode. In its **Rules** tab, replace everything with the contents of `firestore.rules` and publish.
 4. In Firestore's **Data** tab, start a collection called `members`. Add a document whose ID is your own Google address in lowercase, with one text field: `role` = `owner`.
-5. Project settings: register a web app and copy its settings into `js/firebase-config.js`.
+5. The web app settings from Project settings are already in `js/firebase-config.js`. Replace them if you move to another Firebase project.
 6. In this repository's Settings > Pages, deploy from the `main` branch, root folder.
 7. Open <https://warh3ll.github.io/gctracker/> and sign in. At the bottom of the Party tab, load the book data file. In Notes, restore your save code. Then invite your players from the Party tab.
 
