@@ -1,0 +1,24 @@
+// Made-up book data and campaign. Nothing here comes from the game's books or a real save.
+const req = (mode, want, ...names) => ({ mode, want, names, min: 1 });
+export const book = {
+  app: "gloomhaven-tracker-book", format: 1, pictures: { "Test Goblin": "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==" },
+  lists: {
+    scenarios: [[1, "Test Cellar", "A-1", "Campaign", ""], [2, "Test Attic", "A-2", "Campaign", ""], [3, "Test Garden", "A-3", "Campaign", ""], [4, "Test Shed", "A-4", "Personal", ""]],
+    unlocks: { 1: [2], 2: [3] }, requirements: { 3: [req("all", false, ["global", "Test Curse"])] }, lastCampaign: 3, chooser: 2,
+    achievements: [["Test Honour", "party", [1], [], 0], ["Test Curse", "global", [], [], 1]],
+    setup: { 1: [["T1a"], [["Test Goblin", [1, 0, 2, 1, 3, 2]]], [], [], [["Test Crate", 2]], { "Test door": 1 }, 3] },
+    townRecords: [{ pages: "1–2", req: { ret: 1 }, gives: [{ scen: 4 }] }, { pages: "3–4", req: { pros: 9 } }],
+    classes: ["Tester", "Checker"]
+  }
+};
+const by = "u_oldtrackerid";
+export const save = {
+  app: "gloomhaven-tracker", format: 1, exportedAt: "2026-01-01T00:00:00.000Z",
+  collections: {
+    ledger: { a1: { track: "rep", delta: 1, reason: "", by, at: 1 }, a2: { track: "pros", delta: 4, reason: "é <b>", by, at: 2 }, a3: { track: "gold", delta: 10, reason: "", by, at: 3 } },
+    achievements: { "party-test-honour": { name: "Test Honour", kind: "party", src: "book", by, at: 4 } },
+    progress: { 1: { done: true } }, notes: {},
+    retirements: { r1: { name: "Pat", cls: "Tester", player: "Sam", level: 4, perks: null, quest: "", notes: "", done: true, by, at: 5 } },
+    townrecords: { e1: { read: true, by, at: 6 } }, party: { info: { name: "Test party", by, at: 7 } }
+  }
+};
