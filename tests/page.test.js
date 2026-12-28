@@ -315,9 +315,12 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   assert.deepEqual(await p.locator("#skillList .cardtext section h4").allTextContents(), ["Top", "Bottom"]); assert.equal(await p.locator("#skillList .hexes .t").count(), 2); assert.equal(await p.locator("#skillList .cardtext b b").count(), 0);
   assert.equal(await p.evaluate(() => document.activeElement.dataset.read), "c13"); await until(p, "#skillLeft", /All chosen/);
   // items: only what the city sells can be browsed; one copy can't be owned twice; gold stays the same
-  await p.fill("#itemSearch", "secret"); await until(p, "#itemFound", /Nothing for sale matches/);
-  await p.fill("#itemSearch", "90"); await until(p, "#itemFound", /Test Secret Hat/); assert.equal(await p.locator("#itemFound [data-read]").count(), 0); await p.click("[data-itemadd]"); await until(p, "#itemList", /090\s*Test Secret Hat\s*Head · 50 gold/);
-  await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /Legs · 20 gold · 1 of 1 left/); await p.click("[data-itemadd]"); await until(p, "#itemFound", /all copies in use[\s\S]*Owned/);
+  assert.equal(await p.locator("#itemPicker").isVisible(), false); await p.click("#itemPick"); await until(p, "#itemShop", /sells 2 items at prosperity level 2/);
+  assert.match(await text(p, "#itemFound"), /^Prosperity level 1\s*001\s*Test Boots[\s\S]*Prosperity level 2\s*002\s*Test Hat/); assert.doesNotMatch(await text(p, "#itemFound"), /Secret/);
+  await p.click('#itemSlots [data-slot="head"]'); await until(p, "#itemFound", /^\s*Prosperity level 2\s*002/); await p.click('#itemSlots [data-slot="body"]'); await until(p, "#itemFound", /doesn't sell anything here yet/); await p.click('#itemSlots [data-slot=""]');
+  await p.fill("#itemSearch", "secret"); await until(p, "#itemFound", /Nothing the city sells matches/);
+  await p.fill("#itemSearch", "90"); await until(p, "#itemFound", /Not sold by the city\s*090\s*Test Secret Hat/); assert.equal(await p.locator("#itemFound [data-read]").count(), 0); await p.click("[data-itemadd]"); await until(p, "#itemList", /090\s*Test Secret Hat\s*Head · 50 gold/);
+  await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /Legs · 20 gold · 1 of 1 left/); await p.click("[data-itemadd]"); await until(p, "#itemFound", /all copies in use[\s\S]*Owned/); await p.fill("#itemSearch", ""); await until(p, "#itemFound", /Found by the party\s*090/);
   await until(p, "#itemCount", /^2$/); await p.click('[data-itemrm="90"]'); await until(p, "#itemCount", /^1$/); assert.equal(await text(p, "#charGold"), "25");
   // donations: the character pays, and both ways of undoing give the gold back
   const total = parseInt(await (await p.locator("#goldVal")).textContent()), sheet = p.url();
@@ -346,9 +349,9 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   await p.fill("#sheetQuest", "Find <b>it</b>"); await p.fill("#sheetNotes", "For Fern");
   const ash = await p.evaluate(() => [...document.querySelectorAll("#charList a")].find(a => a.textContent === "Ash").hash);
   await p.evaluate(h => { location.hash = h; }, ash); await until(p, "#sheetHead", /Ash/); assert.equal(await p.inputValue("#sheetNotes"), "");
-  await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /all copies in use/); assert.equal(await p.locator("[data-itemadd]").isDisabled(), true); // Fern has the only one
+  assert.equal(await p.locator("#itemPicker").isVisible(), false); await p.click("#itemPick"); await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /all copies in use/); assert.equal(await p.locator("[data-itemadd]").isDisabled(), true); // Fern has the only one
   await p.goBack(); await until(p, "#sheetHead", /Fern/); await p.waitForFunction(() => document.getElementById("sheetNotes").value === "For Fern");
-  await p.selectOption("#itemSlot", "legs");
+  await p.click("#itemPick"); await until(p, "#itemFound", /Test Hat/);
   if (SHOTS) for (const colorScheme of ["dark", "light"]) {
     await p.emulateMedia({ colorScheme }); await p.setViewportSize({ width: 390, height: 844 }); await p.screenshot({ path: `${SHOTS}/sheet-phone-${colorScheme}.png`, fullPage: true });
     await p.locator("#itemAdd").scrollIntoViewIfNeeded(); await p.evaluate(() => document.getElementById("itemCount").scrollIntoView()); await p.waitForTimeout(150); await p.screenshot({ path: `${SHOTS}/items-phone-${colorScheme}.png` });

@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Pirata+One&display=swap">
-<link rel="stylesheet" href="css/style.css?v=5607961a5b">
-<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=5607961a5b","./js/character.js":"./js/character.js?v=5607961a5b","./js/feed.js":"./js/feed.js?v=5607961a5b","./js/firebase-config.js":"./js/firebase-config.js?v=5607961a5b","./js/gear.js":"./js/gear.js?v=5607961a5b","./js/goals.js":"./js/goals.js?v=5607961a5b","./js/perks.js":"./js/perks.js?v=5607961a5b","./js/savecode.js":"./js/savecode.js?v=5607961a5b","./js/store.js":"./js/store.js?v=5607961a5b"}}</script>
-<script type="module" src="js/app.js?v=5607961a5b"></script>
+<link rel="stylesheet" href="css/style.css?v=1dcc7551ae">
+<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=1dcc7551ae","./js/character.js":"./js/character.js?v=1dcc7551ae","./js/feed.js":"./js/feed.js?v=1dcc7551ae","./js/firebase-config.js":"./js/firebase-config.js?v=1dcc7551ae","./js/gear.js":"./js/gear.js?v=1dcc7551ae","./js/goals.js":"./js/goals.js?v=1dcc7551ae","./js/perks.js":"./js/perks.js?v=1dcc7551ae","./js/savecode.js":"./js/savecode.js?v=1dcc7551ae","./js/store.js":"./js/store.js?v=1dcc7551ae"}}</script>
+<script type="module" src="js/app.js?v=1dcc7551ae"></script>
 </head>
 <body>
 <!-- Icons are drawn for this page; none come from the game. -->
@@ -248,10 +248,14 @@
       <div class="spread"><h3>Items</h3><span class="meta" id="itemCount"></span></div>
       <ul class="list" id="itemList"></ul>
       <div id="itemAdd" class="split1" style="gap:10px">
-        <div class="row"><input id="itemSearch" class="grow" type="search" placeholder="Name or number" aria-label="Find an item to add" autocomplete="off">
-          <select id="itemSlot" aria-label="Item slot"><option value="">Any slot</option></select></div>
-        <div class="scrollbox itembox"><ul class="list" id="itemFound"></ul></div>
-        <p class="sub" style="margin:0">Prices include the reputation change. Adding or removing an item doesn't change the character's gold. For an item the city doesn't sell yet, type the number on the card or its full name.</p>
+        <div class="row w"><button class="b" type="button" id="itemPick" aria-expanded="false" aria-controls="itemPicker">Add items</button></div>
+        <div id="itemPicker" class="split1" style="gap:10px" hidden>
+          <div class="sub" id="itemShop"></div>
+          <div class="seg" id="itemSlots" role="group" aria-label="Item slot"></div>
+          <input id="itemSearch" type="search" placeholder="Search by name or number" aria-label="Search for an item" autocomplete="off">
+          <div class="scrollbox shopbox"><ul class="list" id="itemFound"></ul></div>
+          <p class="sub" style="margin:0">Prices include the reputation change. Adding or removing an item doesn't change the character's gold. For an item from a chest or a quest, type its whole number or its full name.</p>
+        </div>
       </div>
     </div>
     <div class="panel">
