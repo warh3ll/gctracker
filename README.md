@@ -1,0 +1,35 @@
+# Gloomhaven campaign tracker
+
+A shared tracker for one Gloomhaven party: reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
+
+An unofficial fan tool. Gloomhaven belongs to Cephalofair Games.
+
+## This repository is public
+
+Never commit book scans, artwork, the book data file, save codes, backups, players' addresses or a Firebase service account key. `.gitignore` blocks the usual file names, but check before you commit. The Firebase web settings in `js/firebase-config.js` are fine to publish; `firestore.rules` protects the data.
+
+## Setting it up
+
+1. In the [Firebase console](https://console.firebase.google.com/), create a project on the free Spark plan.
+2. Authentication: turn on the **Google** sign-in method, then add `warh3ll.github.io` under Settings > Authorized domains.
+3. Firestore Database: create a database in production mode. In its **Rules** tab, replace everything with the contents of `firestore.rules` and publish.
+4. In Firestore's **Data** tab, start a collection called `members`. Add a document whose ID is your own Google address in lowercase, with one text field: `role` = `owner`.
+5. Project settings: register a web app and copy its settings into `js/firebase-config.js`.
+6. In this repository's Settings > Pages, deploy from the `main` branch, root folder.
+7. Open <https://warh3ll.github.io/gctracker/> and sign in. At the bottom of the Party tab, load the book data file. In Notes, restore your save code. Then invite your players from the Party tab.
+
+The free plan has no automatic backups, so make a save code after each session (Notes > Back up & restore).
+
+## How it fits together
+
+| File | What it does |
+| --- | --- |
+| `index.html`, `css/style.css` | The page |
+| `js/app.js` | Tabs, rules and sign-in screens |
+| `js/store.js` | Everything that talks to Firebase |
+| `js/savecode.js` | Reading, writing and checking save codes |
+| `firestore.rules` | Who can read and change what. Publish it again in the console whenever it changes |
+
+## Tests
+
+`npm install`, then `npm test`. The emulator tests need Java 25 and a Chromium browser, with its path in `CHROME_PATH`. They use made-up data. To test with your real files, keep them outside this folder and set `PAGE_BOOK` and `PAGE_SAVE` to their paths.

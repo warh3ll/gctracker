@@ -1,0 +1,15 @@
+node_modules
+*.log
+.firebase/
+.firebaserc
+
+# This repository is public. Book scans, artwork, saves and keys must never be committed.
+*.pdf
+*.png
+*.jpg
+*.webp
+*book-data*.json
+*save-code*
+*backup*.json
+*serviceAccount*.json
+*adminsdk*.json
