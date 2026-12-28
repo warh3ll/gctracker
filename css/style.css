@@ -198,6 +198,10 @@ label.row.sub{flex-wrap:nowrap}
 .hello{margin:0;font:400 28px/1.1 var(--display);color:var(--ink)}
 #inviteByAddress summary{cursor:pointer}
 #linkText{font-size:14px;text-overflow:ellipsis}
+/* item picker */
+.shopbox{max-height:60vh}
+ul.list li.shelf{position:sticky;top:0;z-index:1;background:var(--surface);padding:8px 0;border-top:0;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;color:var(--brass)}
+ul.list li.shelf + li{border-top:0}
 /* skill and item cards as text */
 .cardname{display:block}
 ul.list li:has(.cardtext){flex-wrap:wrap}

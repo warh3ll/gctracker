@@ -19,14 +19,19 @@ export const itemsOf = c => [...new Set(ints(c.items))];
 // Copies in use. A retired character's items go back to the shop.
 export const inUse = (id, chars) => chars.filter(c => c.status !== "retired" && itemsOf(c).includes(id)).length;
 export const price = (item, reputation) => Math.max(0, item.cost + reputation);
-// Items the city sells at its prosperity level can be browsed. The rest are found through play, so they only
-// show up for someone who has the card: by its exact number or its whole name.
-export function findItems(items, query, slot, prosperity) {
-  const q = plain(query), number = /^#?\s*0*(\d+)$/.exec(String(query || "").trim());
-  if (!q && !slot) return [];
-  return items.filter(i => {
-    const exact = number ? i.id === +number[1] : q && plain(i.name) === q;
-    if (exact) return true;
-    return !!i.prosperity && i.prosperity <= prosperity && !number && (!slot || i.slot === slot) && plain(i.name).includes(q);
-  }).sort((a, b) => a.id - b.id);
+export const forSale = (items, prosperity) => items.filter(i => i.prosperity && i.prosperity <= prosperity);
+// What a character can choose from, in groups: [{level, items}] for what the city sells at its prosperity level, then [{found: true, items}] for
+// other items somebody in the party has or had. Anything else is a surprise: it only shows up ({other: true}) for its exact number or whole name.
+export function shop(items, query, slot, prosperity, chars) {
+  const q = plain(query), number = /^#?\s*0*(\d+)$/.exec(String(query || "").trim()), seen = new Set(chars.flatMap(itemsOf)), groups = new Map();
+  for (const i of [...items].sort((a, b) => a.id - b.id)) {
+    const sold = !!i.prosperity && i.prosperity <= prosperity, known = sold || seen.has(i.id), exact = number ? i.id === +number[1] : !!q && plain(i.name) === q;
+    const match = number ? String(i.id).includes(number[1]) : plain(i.name).includes(q);
+    if (!exact && !(known && match && (!slot || i.slot === slot))) continue;
+    const key = sold ? i.prosperity : known ? "found" : "other";
+    if (!groups.has(key)) groups.set(key, { ...(sold ? { level: i.prosperity } : { [key]: true }), items: [] });
+    groups.get(key).items.push(i);
+  }
+  const order = g => g.level || (g.found ? 98 : 99);
+  return [...groups.values()].sort((a, b) => order(a) - order(b));
 }

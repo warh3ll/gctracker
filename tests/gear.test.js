@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { skills, setCard, itemsOf, inUse, price, findItems } from "../js/gear.js";
+import { skills, setCard, itemsOf, inUse, price, forSale, shop } from "../js/gear.js";
 import { readClassFile } from "../js/perks.js";
 import { classFile } from "./fixtures.js";
 const cls = classFile.classes[0], names = l => l.map(x => x.name);
@@ -15,11 +15,20 @@ test("starting cards come with the character and each level gives one more", () 
   assert.equal(skills({ cards: { "test-er": [999, "x"] } }, cls, 2).left, 1);
   assert.deepEqual(skills({}, { id: "x" }, 3).open, []);
 });
-test("items that aren't for sale yet stay hidden until someone has the card", () => {
-  const ids = (q, slot, p = 1) => findItems(classFile.items, q, slot, p).map(i => i.id);
-  assert.deepEqual(ids(""), []); assert.deepEqual(ids("test"), [1]); assert.deepEqual(ids("test", "", 2), [1, 2]); assert.deepEqual(ids("", "head", 9), [2]);
-  assert.deepEqual([ids("secret"), ids("test secret ha"), ids("Test  Secret Hat"), ids("90"), ids("#090"), ids("9")], [[], [], [90], [90], [90], []]);
-  assert.deepEqual(ids("", "head", 9).includes(90), false);
+const groups = (q, slot, p, chars = []) => shop(classFile.items, q, slot, p, chars).map(g => [g.level || Object.keys(g)[0], g.items.map(i => i.id)]);
+test("the shop follows the city's prosperity level", () => {
+  assert.deepEqual(groups("", "", 1), [[1, [1]]]); assert.deepEqual(groups("", "", 2), [[1, [1]], [2, [2]]]); assert.deepEqual(groups("", "head", 9), [[2, [2]]]); assert.deepEqual(groups("", "body", 9), []);
+  assert.deepEqual([groups("hat", "", 1), groups("hat", "", 2), groups("2", "", 2), groups("2", "legs", 1)], [[], [[2, [2]]], [[2, [2]]], [["other", [2]]]]);
+  assert.equal(forSale(classFile.items, 1).length, 1); assert.equal(forSale(classFile.items, 9).length, 2);
+});
+test("items nobody has found stay hidden until someone has the card", () => {
+  const all = q => groups(q, "", 9).flatMap(g => g[1]);
+  assert.deepEqual([all("secret"), all("test secret ha"), all("9"), all("").includes(90)], [[], [], [], false]);
+  for (const q of ["Test  Secret Hat", "90", "#090"]) assert.deepEqual(groups(q, "legs", 9), [["other", [90]]]);
+});
+test("found items can be chosen by the others, also after a retirement", () => {
+  for (const status of ["active", "retired"]) { const chars = [{ status, items: [90, 1] }, {}]; assert.deepEqual(groups("", "", 1, chars), [[1, [1]], ["found", [90]]]); assert.deepEqual(groups("secr", "head", 1, chars), [["found", [90]]]); assert.deepEqual(groups("9", "", 1, chars), [["found", [90]]]); }
+  assert.deepEqual(groups("", "", 1, [{ items: "x" }, { items: [999] }]), [[1, [1]]]);
 });
 test("copies and prices", () => {
   const chars = [{ status: "active", items: [1, 1] }, { status: "away", items: [1] }, { status: "retired", items: [1] }, {}];

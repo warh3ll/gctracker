@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false, itemPicking:false, itemSlot:"" };
 const names = {}; // author id -> name
 let db = null, store = null;
 
@@ -341,7 +341,7 @@ for (const el of sheetTexts){
 }
 function renderSheet(prosLevel = levelOf(totals().pros)){
   const id = charHash();
-  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("itemSlot").value = $("goalSearch").value = ""; S.goalPicking = false; S.sheetId = id;
+  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("goalSearch").value = S.itemSlot = ""; S.goalPicking = S.itemPicking = false; S.sheetId = id;
     if (S.charEditing && S.charEditing!==id) resetCharForm(); } // leaving the page closes the form
   if (!id) return;
   const c = sheetChar();
@@ -429,7 +429,7 @@ $("skillList").addEventListener("change", e => {
   const c = sheetChar(), cls = c && findClass(c.cls); if (!cls || !e.target.dataset.card) return;
   saveChar(c.id, {["cards."+cls.id]: Gear.setCard(c, cls, parseInt(e.target.dataset.card,10), e.target.checked)}).then(ok => { if (!ok) renderSheet(); });
 });
-$("itemSlot").innerHTML += Object.entries(Gear.SLOTS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+$("itemSlots").innerHTML = [["","All"], ...Object.entries(Gear.SLOTS)].map(([k,v])=>`<button type="button" data-slot="${k}">${v}</button>`).join("");
 function renderItems(c){
   const all = CLASS_FILE && CLASS_FILE.items || [], {rep, pros} = totals(), mine = Gear.itemsOf(c), byId = new Map(all.map(i=>[i.id,i]));
   const about = i => `<span class="num">${String(i.id).padStart(3,"0")}</span><span class="grow1"><div>${esc(i.name)}</div><div class="meta">${[Gear.SLOTS[i.slot]||i.slot, Gear.price(i, priceMod(rep))+" gold"].filter(Boolean).map(esc).join(" · ")}`;
@@ -437,17 +437,25 @@ function renderItems(c){
   $("itemList").innerHTML = mine.sort((a,b)=>a-b).map(id=>{ const i = byId.get(id);
     return `<li>${i ? about(i)+"</div></span>" : `<span class="num">${id}</span><span class="grow1">Item ${id}</span>`}${i ? readButton(readKey("i",id),i) : ""}<button class="x w" data-itemrm="${id}">Remove</button>${i ? itemText(i) : ""}</li>`; }).join("") || `<li class="empty">No items yet.</li>`;
   $("itemAdd").hidden = !all.length;
-  const q = $("itemSearch").value, slot = $("itemSlot").value, found = Gear.findItems(all, q, slot, levelOf(pros));
-  $("itemFound").innerHTML = found.map(i=>{ const used = Gear.inUse(i.id, S.chars), out = used>=i.count, has = mine.includes(i.id);
-    return `<li>${about(i)} · ${out ? "all copies in use" : `${i.count-used} of ${i.count} left`}</div></span>${readButton(readKey("i",i.id),i)}${has ? `<span class="got">✓ Owned</span>` : `<button class="b w" data-itemadd="${i.id}" ${out?"disabled":""}>Add</button>`}${itemText(i)}</li>`; }).join("")
-    || (q.trim() || slot ? `<li class="empty">Nothing for sale matches.</li>` : "");
+  $("itemPick").textContent = S.itemPicking ? "Done adding" : "Add items"; $("itemPick").setAttribute("aria-expanded", String(S.itemPicking)); $("itemPicker").hidden = !S.itemPicking;
+  if (!S.itemPicking) return;
+  const q = $("itemSearch").value, slot = S.itemSlot, city = levelOf(pros), sale = Gear.forSale(all, city).length;
+  $("itemShop").textContent = `The city sells ${sale} items at prosperity level ${city}.`;
+  document.querySelectorAll("#itemSlots button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.slot === slot)));
+  const shelf = g => `<li class="shelf">${g.level ? `Prosperity level ${g.level}` : g.found ? "Found by the party" : "Not sold by the city"}</li>`;
+  $("itemFound").innerHTML = Gear.shop(all, q, slot, city, S.chars).map(g => shelf(g) + g.items.map(i=>{ const used = Gear.inUse(i.id, S.chars), out = used>=i.count, has = mine.includes(i.id);
+    return `<li>${about(i)} · ${out ? "all copies in use" : `${i.count-used} of ${i.count} left`}</div></span>${readButton(readKey("i",i.id),i)}${has ? `<span class="got">✓ Owned</span>` : `<button class="b w" data-itemadd="${i.id}" ${out?"disabled":""}>Add</button>`}${itemText(i)}</li>`; }).join("")).join("")
+    || `<li class="empty">${q.trim() ? "Nothing the city sells matches. For an item you found, type its whole number or its full name." : "The city doesn't sell anything here yet."}</li>`;
 }
+$("itemPick").onclick = () => { S.itemPicking = !S.itemPicking; $("itemSearch").value = S.itemSlot = ""; const c = sheetChar(); if (c) renderItems(c); };
 $("itemSearch").addEventListener("input", () => { const c = sheetChar(); if (c) renderItems(c); });
-$("itemSlot").addEventListener("change", () => { const c = sheetChar(); if (c) renderItems(c); });
+$("itemSlots").addEventListener("click", e => { const b = e.target.closest("[data-slot]"), c = b && sheetChar(); if (!c) return; S.itemSlot = b.dataset.slot; $("itemFound").parentElement.scrollTop = 0; renderItems(c); });
 $("sheet").addEventListener("click", e => {
   const add = e.target.closest("[data-itemadd]"), rm = e.target.closest("[data-itemrm]"), c = (add||rm) && sheetChar(); if (!c) return;
   const id = parseInt(add ? add.dataset.itemadd : rm.dataset.itemrm, 10), rest = Gear.itemsOf(c).filter(x=>x!==id);
-  saveChar(c.id, {items: add ? [...rest, id] : rest});
+  saveChar(c.id, {items: add ? [...rest, id] : rest}).then(() => { // the button that was pressed is gone, so keyboard users continue from the same item
+    const b = add && document.activeElement===document.body && $("itemFound").querySelector(`[data-read="i${id}"]`); if (b) b.focus({preventScroll:true});
+  });
 });
 // ---------- personal quest ----------
 const quests = () => CLASS_FILE && CLASS_FILE.quests || [];
