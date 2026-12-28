@@ -272,6 +272,16 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   await p.fill("#goldBy", "15"); await p.click("#goldLess"); await until(p, "#charGold", /^25$/);
   for (let i = 1; i <= 4; i++) { await p.click("#checkUp"); await until(p, "#checkVal", new RegExp(`^${i} of 18`)); }
   await p.click("#extraUp"); await until(p, "#perkTotal", /^3$/); await until(p, "#perkFrom", /1 from levels · 1 from battle goals · 1 from retirements/);
+  // icons and perks: nothing until the owner loads the class file, then boxes that save per class
+  await until(p, "#perkList", /Load the class data file/); assert.equal(await text(p, "#sheetHead .badge"), "T");
+  await go(p, "data"); await p.setInputFiles("#classFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") }); await until(p, "#toast", /isn't the class data file/);
+  await p.setInputFiles("#classFile", { name: "classes.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixtures.classFile)) });
+  await until(p, "#classState", /Loaded: 2 classes\. Choose/); await p.goBack(); await until(p, "#sheetHead", /Fern[\s\S]*7 hit points · hand of 9 cards/);
+  assert.match(await p.locator("#sheetHead .badge i").evaluate(e => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage), /^url\("data:image\/svg/);
+  const boxes = p.locator("#perkList input"); assert.equal(await boxes.count(), 3); await until(p, "#perkList", /Remove two <b> cards/); await until(p, "#perkMarked", /3 left/);
+  await boxes.nth(0).click(); await until(p, "#perkMarked", /2 left/); await boxes.nth(1).click(); await boxes.nth(2).click(); await until(p, "#perkMarked", /All 3 marked/);
+  await p.click("#extraDown"); await until(p, "#perkMarked", /1 more than earned/); await p.click("#extraUp");
+  await boxes.nth(2).click(); await until(p, "#perkMarked", /1 left/); assert.deepEqual(await boxes.evaluateAll(l => l.map(b => b.checked)), [true, true, false]);
   // text typed just before leaving goes to the character it was typed for
   await p.fill("#sheetQuest", "Find <b>it</b>"); await p.fill("#sheetNotes", "For Fern");
   const ash = await p.evaluate(() => [...document.querySelectorAll("#charList a")].find(a => a.textContent === "Ash").hash);
@@ -283,7 +293,8 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   }
   for (const w of [320, 390, 900, 1280]) { await p.setViewportSize({ width: w, height: 844 }); const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= w, `sheet is ${sw} wide at ${w}`); }
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>");
+  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); await until(p, "#perkMarked", /1 left/);
+  await p.goto(p.url().replace(/#.*/, "#party")); await p.locator("#charList .badge i").first().waitFor(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/party-icons.png` }); await p.goBack(); await until(p, "#sheetHead", /Fern/);
   await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
   await go(p, "log"); await until(p, "#logList li", /Fern reached level 2[\s\S]*Olive Owner/);
   await go(p, "party"); await p.locator("#charList li").filter({ hasText: "Fern" }).locator("[data-cret]").click();

@@ -211,6 +211,8 @@
       <div class="spread"><h3>Perks earned</h3><span class="meta" id="perkFrom"></span></div>
       <span class="big" id="perkTotal"></span>
       <div class="row"><button class="b step" type="button" id="extraDown" aria-label="1 fewer perk from retirements">−1</button><button class="b step" type="button" id="extraUp" aria-label="1 more perk from retirements">+1</button><span class="sub grow1">From this player's earlier retirements: <b id="extraVal"></b></span></div>
+      <div class="spread"><h3>Perk list</h3><span class="chip" id="perkMarked"></span></div>
+      <ul class="list" id="perkList"></ul>
     </div>
     <div class="panel">
       <h3>Personal quest</h3>
@@ -344,6 +346,9 @@
     <h3>Book data</h3>
     <p class="sub" style="margin:0" id="bookState"></p>
     <input type="file" id="bookFile" accept=".json,application/json" aria-label="Load the book data file">
+    <h3>Class data</h3>
+    <p class="sub" style="margin:0" id="classState"></p>
+    <input type="file" id="classFile" accept=".json,application/json" aria-label="Load the class data file">
   </div>
 </section>
 </div>
