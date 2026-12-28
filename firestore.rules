@@ -18,6 +18,13 @@ service cloud.firestore {
         || (resource != null && request.resource.data.by == resource.data.get('by', null));
     }
 
+    // The same goes for who edited, unlocked or chose something. Clearing it is fine.
+    function honest(field) {
+      return request.resource.data.get(field, null) == null
+        || request.resource.data[field] == request.auth.uid
+        || (resource != null && request.resource.data[field] == resource.data.get(field, null));
+    }
+
     match /members/{address} {
       allow get: if signedIn() && (address == email() || isOwner());
       allow list: if isOwner();
@@ -40,10 +47,10 @@ service cloud.firestore {
     }
 
     match /{campaign}/{id} {
-      allow read: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'party'] && isMember();
-      allow create, update: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'party']
-        && (isOwner() || (isMember() && honestAuthor()));
-      allow delete: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords'] && isMember();
+      allow read: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'party', 'characters'] && isMember();
+      allow create, update: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'party', 'characters']
+        && (isOwner() || (isMember() && honestAuthor() && honest('editedBy') && honest('unlockedBy') && honest('choiceBy')));
+      allow delete: if campaign in ['ledger', 'achievements', 'progress', 'notes', 'retirements', 'townrecords', 'characters'] && isMember();
     }
   }
 }

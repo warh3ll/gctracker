@@ -1,6 +1,6 @@
 # Gloomhaven campaign tracker
 
-A shared tracker for one Gloomhaven party: reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
+A shared tracker for one Gloomhaven party: characters, reputation, prosperity, achievements, scenarios, setup lists, retirements and notes. GitHub Pages serves the page. The campaign lives in a private Firebase database that only invited players can open.
 
 An unofficial fan tool. Gloomhaven belongs to Cephalofair Games.
 

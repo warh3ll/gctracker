@@ -1,6 +1,6 @@
 // Turns what's stored into one list of updates, newest first. It only reads: nothing here is saved.
 // Older records can lack a date or an author. They're still listed: at = 0 and by = "" mean "not recorded".
-export const KINDS = { rep: "Reputation", pros: "Prosperity", gold: "Donations", scenario: "Scenarios", achievement: "Achievements", retirement: "Retirements", town: "Town Records", note: "Notes", party: "Party name" };
+export const KINDS = { rep: "Reputation", pros: "Prosperity", gold: "Donations", scenario: "Scenarios", achievement: "Achievements", retirement: "Retirements", town: "Town Records", note: "Notes", character: "Characters", party: "Party name" };
 const LEDGER = { rep: "reputation", pros: "prosperity", gold: "gold donated" };
 
 // d = {ledger, achievements, progress, retirements, townrecords, notes: [{id, ...fields}], info}
@@ -25,6 +25,11 @@ export function updates(d, scenName) {
     const name = n.title || "Untitled note";
     add("note", n.at, n.by, "Note added: " + name);
     if (n.editedAt) add("note", n.editedAt, n.editedBy, "Note edited: " + name);
+  }
+  for (const c of d.characters || []) {
+    const name = c.name || "Unnamed";
+    add("character", c.at, c.by, name + " added", [c.cls, c.level && "level " + c.level].filter(Boolean).join(", "));
+    if (c.editedAt) add("character", c.editedAt, c.editedBy, name + " updated");
   }
   if (d.info && d.info.name) add("party", d.info.at, d.info.by, "Party named " + d.info.name);
   return out.sort((a, b) => b.at - a.at);
