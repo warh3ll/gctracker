@@ -46,6 +46,7 @@ Ask before going ahead when a choice affects how the party uses the tracker, who
 
 ## Tests
 
+- After changing anything in `js/` or `css/`, run `npm run stamp`. It updates the version in `index.html`, so browsers don't mix old and new files.
 - `npm install`, then `npm test`. `npm run test:unit` needs no emulator.
 - The emulator tests need Java and a Chromium browser, with its path in `CHROME_PATH`. If they can't run, say so in the summary.
 - For layout changes, check phone and desktop widths, and light and dark mode.

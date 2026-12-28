@@ -30,6 +30,7 @@ The free plan has no automatic backups, so make a save code after each session (
 | `js/character.js` | Character sheet rules shared by all classes |
 | `js/perks.js` | Class icons and perk lists, read from the private class data file |
 | `js/gear.js` | Skills (ability cards) and items on a character's page |
+| `tools/stamp.mjs` | Puts a version on the script and stylesheet addresses in `index.html`. Run `npm run stamp` after changing one |
 | `tools/class-data.mjs`, `tools/card-text.mjs` | Build the private class data file, with the card texts written out in words |
 | `js/goals.js` | Personal quests: finding them and counting their requirements |
 | `js/feed.js` | The list of updates shown on Home and in the log |

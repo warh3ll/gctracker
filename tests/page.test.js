@@ -35,7 +35,7 @@ async function open(path = "?emulator", reducedMotion = "reduce") {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, reducedMotion });
   // The same SDK files that gstatic serves, from the installed package, so the test needs no network.
   await ctx.route("https://www.gstatic.com/firebasejs/**", async r => r.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: await readFile(join(ROOT, "node_modules/firebase", new URL(r.request().url()).pathname.split("/").pop())) }));
-  await ctx.route("**/js/store.js", async r => {
+  await ctx.route(/\/js\/store\.js(\?|$)/, async r => {
     const src = await readFile(join(ROOT, "js/store.js"), "utf8"), popup = "A.signInWithPopup(auth, provider)";
     assert.ok(src.includes(popup));
     await r.fulfill({ contentType: "text/javascript", body: src.replace(popup, "A.signInWithCredential(auth, A.GoogleAuthProvider.credential(window.testToken))") });
@@ -72,6 +72,26 @@ test("without Firebase settings the page says so", async () => {
   await p.context().close();
 });
 
+test("a browser that still has the old scripts gets the new ones with the new page", async () => {
+  const ctx = await browser.newContext(), p = await ctx.newPage(), asked = []; let release = "old";
+  // Like GitHub Pages: every file may be reused for 10 minutes. The old release has no versions in its page.
+  const s = createServer(async (q, r) => {
+    const u = new URL(q.url, "http://x"), path = u.pathname === "/" ? "/index.html" : u.pathname; asked.push(release + " " + u.pathname + u.search);
+    let b; try { b = await readFile(join(ROOT, normalize(path)), "utf8"); } catch { return r.writeHead(404).end(); }
+    if (path === "/index.html") b = b.replace(/<link[^>]*fonts\.googleapis[^>]*>/, ""); // not blocked with a route, because that turns the browser's cache off
+    if (path === "/index.html" && release === "old") b = b.replace(/<script type="importmap">.*?<\/script>/, "").replace(/\?v=[0-9a-f]+/g, "");
+    if (path === "/js/app.js") b = `import "./store.js"; document.title = "app ${release}";`;
+    if (path === "/js/store.js") b = `document.documentElement.dataset.store = "${release}";`;
+    r.writeHead(200, { "Content-Type": TYPES[extname(path)] || "text/plain", "Cache-Control": path === "/index.html" ? "no-cache" : "max-age=600" }).end(b);
+  }).listen(0, "127.0.0.1");
+  await new Promise(ok => s.once("listening", ok));
+  const ran = async () => { await p.goto(`http://localhost:${s.address().port}/`); await p.waitForFunction(() => document.title.startsWith("app")); return p.evaluate(() => [document.title, document.documentElement.dataset.store]); };
+  try {
+    assert.deepEqual(await ran(), ["app old", "old"]); release = "new";
+    assert.deepEqual(await ran(), ["app new", "new"]);
+    assert.ok(asked.some(a => /^new \/js\/store\.js\?v=/.test(a)) && asked.some(a => /^new \/css\/style\.css\?v=/.test(a)));
+  } finally { await ctx.close(); s.closeAllConnections(); s.close(); }
+});
 test("owner loads the book, restores, invites; player edits live and is shut out", async () => {
   const owner = await open(); await signIn(owner, "owner@example.com", "Olive Owner");
   await until(owner, "#bookMissing", /isn't loaded/);
@@ -346,7 +366,10 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   // Another quest: its own counts, and the first one's are kept.
   await p.click("#goalChange"); await p.fill("#goalSearch", "702"); await p.click("[data-goalset]"); await until(p, "#goalCard", /Gold owned\s*25 of 30[\s\S]*Test gifts\s*0 of 40[\s\S]*Leg items\s*✓ 1 of 1[\s\S]*Opens envelope Q/); assert.equal(await p.locator('[data-goal^="0"], [data-goal^="2"]').count(), 0);
   await p.click('[data-goal="1+"]'); await until(p, "#goalCard", /Test gifts\s*10 of 40/); assert.equal(await text(p, "#charGold"), "25"); // counting never touches the character's gold
-  await p.click("#goalChange"); await p.click("#goalNone"); await p.locator("#goalCard").waitFor({ state: "hidden" }); await p.fill("#goalSearch", "Waters"); await p.click("[data-goalset]"); await until(p, "#goalCard", /puddles crossed\s*✓ 2 of 2/);
+  await p.click("#goalChange");
+  // Typing right after "No quest" stays, also when the server takes a moment to answer.
+  await p.evaluate(() => { document.getElementById("goalNone").click(); const s = document.getElementById("goalSearch"); s.value = "Waters"; s.dispatchEvent(new Event("input")); });
+  await p.locator("#goalCard").waitFor({ state: "hidden" }); await p.waitForTimeout(400); assert.equal(await p.inputValue("#goalSearch"), "Waters"); await p.click("[data-goalset]"); await until(p, "#goalCard", /puddles crossed\s*✓ 2 of 2/);
   await p.click('[data-goal="1+"]'); await until(p, "#goalCard", /This quest is fulfilled/); assert.equal(await p.locator("#goalDone").isVisible(), true); await p.reload(); await until(p, "#goalCard", /This quest is fulfilled/);
   await p.goto(p.url().replace(/#.*/, "#party")); await p.locator("#charList .badge i").first().waitFor(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/party-icons.png` }); await p.goBack(); await until(p, "#sheetHead", /Fern/);
   await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
