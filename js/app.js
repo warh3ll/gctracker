@@ -460,15 +460,54 @@ function completeScenario(n, on){
 $("scenSearch").addEventListener("input", renderScen);
 $("scenType").addEventListener("change", renderScen);
 
-// ---------- tabs ----------
-function showTab(name){
-  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===name)));
-  document.querySelectorAll("section").forEach(s=>s.hidden = s.id!=="tab-"+name);
+// ---------- pages ----------
+// Each page has its own address (#scenarios), so links and the back button work.
+const PAGES = [...document.querySelectorAll("#pages a")].map(a => a.hash.slice(1));
+const wide = matchMedia("(min-width: 900px)"); // same width as in style.css
+function showPage(name){
+  document.querySelectorAll("#pages a, #bottomBar a").forEach(a => a.hash === "#"+name ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-"+name);
   try{ localStorage.setItem("gh-tab",name); }catch(e){}
 }
-document.querySelector("nav").addEventListener("click",e=>{ const b=e.target.closest("button[data-tab]"); if(b) showTab(b.dataset.tab); });
-(()=>{ const h=location.hash.slice(1); let t=null; try{ t=localStorage.getItem("gh-tab"); }catch(e){}
-  const tab=["party","achievements","scenarios","setup","retirements","notes"].includes(h)?h:t; if(tab) showTab(tab); })();
+const hashPage = () => { const h = location.hash.slice(1); return PAGES.includes(h) ? h : null; };
+addEventListener("hashchange", () => { const p = hashPage(); if (!p) return; showPage(p); closeDrawer(); scrollTo(0,0); });
+(()=>{ let t=null; try{ t=localStorage.getItem("gh-tab"); }catch(e){}
+  const page = hashPage() || (PAGES.includes(t) ? t : PAGES[0]);
+  history.replaceState(null, "", "#"+page); showPage(page); })();
+
+// On a phone the sidebar is a drawer. While it's open the rest of the page can't be reached.
+function setDrawer(open){
+  const modal = open && !wide.matches;
+  $("sidebar").classList.toggle("open", modal);
+  $("scrim").hidden = !modal; $("main").inert = $("bottomBar").inert = modal;
+  $("menuButton").setAttribute("aria-expanded", String(modal));
+  document.body.classList.toggle("locked", modal);
+  if (!modal) setAccountMenu(false);
+}
+function closeDrawer(){
+  if (!$("sidebar").classList.contains("open")) return;
+  setDrawer(false); $("menuButton").focus();
+}
+$("menuButton").onclick = () => { setDrawer(true); $("drawerClose").focus(); };
+$("drawerClose").onclick = $("scrim").onclick = closeDrawer;
+$("pages").addEventListener("click", e => { if (e.target.closest("a")) closeDrawer(); });
+wide.addEventListener("change", () => setDrawer(false));
+
+function setAccountMenu(open){ $("accountMenu").hidden = !open; $("accountButton").setAttribute("aria-expanded", String(open)); }
+$("accountButton").onclick = () => setAccountMenu($("accountMenu").hidden);
+document.addEventListener("click", e => { if (!e.target.closest("#account")) setAccountMenu(false); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (!$("accountMenu").hidden){ setAccountMenu(false); $("accountButton").focus(); } else closeDrawer();
+});
+function showAccount(user){
+  const email = (user.email||"").toLowerCase(), name = user.displayName || email;
+  $("accountName").textContent = name; $("accountEmail").textContent = email;
+  $("accountInitial").textContent = (Array.from(name)[0] || "?").toUpperCase();
+  const img = $("accountPhoto"); img.hidden = true;
+  img.onload = () => { img.hidden = false; }; // the initial shows until then, or if there's no photo
+  if (user.photoURL) img.src = user.photoURL; else img.removeAttribute("src");
+}
 
 // ---------- actions ----------
 function addLedger(track, delta, reasonEl){
@@ -578,7 +617,7 @@ function renderOwner(){
   const missing = S.book === null;
   $("bookMissing").hidden = !missing;
   $("bookMissing").textContent = S.owner
-    ? "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. Load the file at the bottom of the Party tab."
+    ? "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. Load the file at the bottom of the Party page."
     : "The book data isn't loaded yet, so scenarios, setup and Town Records are empty. The campaign owner can load it.";
   $("ownerPanel").hidden = $("bkRestore").hidden = !S.owner;
   if (!S.owner) return;
@@ -677,7 +716,7 @@ $("bkImport").onclick = async () => {
 
 // ---------- sign-in ----------
 function gate(msg, {signIn=false, other=false} = {}){
-  $("app").hidden = true; $("gate").hidden = false; $("partyName").hidden = true; $("gateTitle").hidden = false; $("status").textContent = "";
+  $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = true; document.body.classList.remove("inside"); $("gate").hidden = false; $("partyName").hidden = true; $("gateTitle").hidden = false; $("status").textContent = "";
   $("gateMsg").textContent = msg; $("signIn").hidden = !signIn; $("gateOut").hidden = !other;
 }
 $("signIn").onclick = () => store.signIn().catch(e => {
@@ -692,7 +731,8 @@ addEventListener("online", online); addEventListener("offline", online); online(
 
 function enter(user, role){
   S.me = user.uid; S.owner = role === "owner";
-  $("gate").hidden = true; $("gateTitle").hidden = true; $("partyName").hidden = false; $("app").hidden = false;
+  $("gate").hidden = true; $("gateTitle").hidden = true; $("partyName").hidden = false; $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = false; document.body.classList.add("inside");
+  showAccount(user);
   const fail = () => toast("Live updates stopped. Reload the page to reconnect.", 7000);
   const list = (name, key) => db.collection(name).onSnapshot(q=>{ S[key]=q.docs.map(d=>({...d.data(), id:d.id})); S.loaded.add(name); render(); }, fail);
   db.doc("party/info").onSnapshot(s=>{ S.info = s.exists ? s.data() : null; S.loaded.add("info"); render(); }, fail);
@@ -717,10 +757,8 @@ function enter(user, role){
   store.onUser(user => {
     if (stop){ stop(); stop = null; }
     if (inside){ location.reload(); return; } // signed out: start again with nothing left on the page
-    $("account").hidden = !user;
     if (!user){ gate("Sign in to open your party's campaign. You need an invite from the person who runs it.", {signIn:true}); return; }
     const email = (user.email||"").toLowerCase();
-    $("accountName").textContent = "Signed in as "+email;
     // The player's own invite: they get in as soon as it's added, and are shut out as soon as it's removed.
     stop = db.doc("members/"+email).onSnapshot(m => {
       if (m.exists && !inside){ inside = true; enter(user, m.data().role); }

@@ -12,13 +12,49 @@
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
-<div class="wrap">
+<!-- Icons are drawn for this page; none come from the game. -->
+<svg hidden>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 2.8-6 6.500-6s6.500 2 6.500 6M16 4.800a3.500 3.500 0 010 6.400M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
+  <symbol id="i-achievements" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H3.500c0 3 1.300 4.500 3.800 4.800M17 6h3.500c0 3-1.300 4.500-3.800 4.800M12 14v4M8 20h8"/></symbol>
+  <symbol id="i-scenarios" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
+  <symbol id="i-setup" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11M3 6l1.500 1.500L7 4.500M3 12l1.500 1.500L7 10.500M3 18l1.500 1.500L7 16.500"/></symbol>
+  <symbol id="i-retirements" viewBox="0 0 24 24"><path d="M6 21V10a6 6 0 0112 0v11M3.500 21h17M12 9v6M9.500 11.500h5"/></symbol>
+  <symbol id="i-notes" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.500 12h7M8.500 16h5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></symbol>
+</svg>
+
+<div id="shell">
+<div id="scrim" hidden></div>
+<aside id="sidebar" aria-label="Menu" hidden>
+  <div class="brand"><span class="eyebrow">Gloomhaven campaign</span><button class="iconb" id="drawerClose" type="button" aria-label="Close menu"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <nav id="pages" aria-label="Pages">
+    <a href="#party"><svg class="ic" aria-hidden="true"><use href="#i-party"/></svg>Party</a>
+    <a href="#achievements"><svg class="ic" aria-hidden="true"><use href="#i-achievements"/></svg>Achievements</a>
+    <a href="#scenarios"><svg class="ic" aria-hidden="true"><use href="#i-scenarios"/></svg>Scenarios</a>
+    <a href="#setup"><svg class="ic" aria-hidden="true"><use href="#i-setup"/></svg>Setup</a>
+    <a href="#retirements"><svg class="ic" aria-hidden="true"><use href="#i-retirements"/></svg>Retirements</a>
+    <a href="#notes"><svg class="ic" aria-hidden="true"><use href="#i-notes"/></svg>Notes</a>
+  </nav>
+  <div id="account">
+    <div id="accountMenu" hidden>
+      <div class="meta" id="accountEmail"></div>
+      <button class="b" id="signOut" type="button">Sign out</button>
+    </div>
+    <button id="accountButton" type="button" aria-expanded="false" aria-controls="accountMenu">
+      <span class="avatar" aria-hidden="true"><span id="accountInitial"></span><img id="accountPhoto" alt="" referrerpolicy="no-referrer" hidden></span>
+      <span class="grow1"><span class="meta">Signed in as</span><span id="accountName"></span></span>
+      <svg class="ic" aria-hidden="true"><use href="#i-more"/></svg>
+    </button>
+  </div>
+</aside>
+
+<div class="wrap" id="main">
 <header>
-  <div class="eyebrow">Gloomhaven campaign</div>
   <h1 id="gateTitle" class="title">Campaign Tracker</h1>
   <input id="partyName" hidden aria-label="Party name" placeholder="Name your party" maxlength="60">
   <div class="sub" id="status">Opening the ledger…</div>
-  <div class="sub" id="account" hidden><span id="accountName"></span> <button class="x" id="signOut" type="button">Sign out</button></div>
 </header>
 
 <div id="gate" class="panel" hidden>
@@ -27,15 +63,6 @@
 </div>
 
 <div id="app" hidden>
-
-<nav role="tablist">
-  <button role="tab" data-tab="party" aria-selected="true">Party</button>
-  <button role="tab" data-tab="achievements" aria-selected="false">Achievements</button>
-  <button role="tab" data-tab="scenarios" aria-selected="false">Scenarios</button>
-  <button role="tab" data-tab="setup" aria-selected="false">Setup</button>
-  <button role="tab" data-tab="retirements" aria-selected="false">Retirements</button>
-  <button role="tab" data-tab="notes" aria-selected="false">Notes</button>
-</nav>
 
 <div id="offline" class="banner" hidden style="margin-top:14px">You're offline. Keep this page open so your changes can save when you reconnect.</div>
 <div id="bookMissing" class="banner" hidden style="margin-top:14px"></div>
@@ -214,6 +241,13 @@
 </section>
 </div>
 </div>
+</div>
+
+<nav id="bottomBar" aria-label="Shortcuts" hidden>
+  <button id="menuButton" type="button" aria-expanded="false" aria-controls="sidebar"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg>Menu</button>
+  <a href="#party"><svg class="ic" aria-hidden="true"><use href="#i-party"/></svg>Party</a>
+  <a href="#scenarios"><svg class="ic" aria-hidden="true"><use href="#i-scenarios"/></svg>Scenarios</a>
+</nav>
 <div class="toast" id="toast" hidden></div>
 </body>
 </html>

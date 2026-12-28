@@ -13,5 +13,10 @@
     "firebase": "13.5.1",
     "firebase-tools": "^16.0.1",
     "playwright-core": "^1.66.1"
+  },
+  "overrides": {
+    "@firebase/rules-unit-testing": {
+      "firebase": "$firebase"
+    }
   }
 }
