@@ -29,13 +29,14 @@ The free plan has no automatic backups, so make a save code after each session (
 | `js/store.js` | Everything that talks to Firebase |
 | `js/character.js` | Character sheet rules shared by all classes |
 | `js/perks.js` | Class icons and perk lists, read from the private class data file |
+| `js/gear.js` | Skills (ability cards) and items on a character's page |
 | `js/feed.js` | The list of updates shown on Home and in the log |
 | `js/savecode.js` | Reading, writing and checking save codes |
 | `firestore.rules` | Who can read and change what. Publish it again in the console whenever it changes |
 
 ## Class data
 
-Class icons and perks aren't in this repository. `node tools/class-data.mjs <folder>` builds a private file from the open-source [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) project. The folder has to be outside this repository. The campaign owner loads the file on the Data page.
+Class icons, perks, ability cards and items aren't in this repository. `node tools/class-data.mjs <folder>` builds a private file from the open-source [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) project. The folder has to be outside this repository. The campaign owner loads the file on the Data page.
 
 ## Tests
 

@@ -282,18 +282,31 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   await boxes.nth(0).click(); await until(p, "#perkMarked", /2 left/); await boxes.nth(1).click(); await boxes.nth(2).click(); await until(p, "#perkMarked", /All 3 marked/);
   await p.click("#extraDown"); await until(p, "#perkMarked", /1 more than earned/); await p.click("#extraUp");
   await boxes.nth(2).click(); await until(p, "#perkMarked", /1 left/); assert.deepEqual(await boxes.evaluateAll(l => l.map(b => b.checked)), [true, true, false]);
+  // skills: starting cards are given, higher levels wait, one choice per level
+  await until(p, "#skillLeft", /1 left to choose/); assert.deepEqual(await p.locator("#skillList .grow1").allTextContents(), ["Test Jab", "Test Hop"]);
+  await p.click("#skillList li >> nth=1"); await until(p, "#skillLeft", /All chosen/); await p.click("#skillList li >> nth=0"); await until(p, "#skillLeft", /1 too many/); await p.click("#skillList li >> nth=0"); await until(p, "#skillLeft", /All chosen/);
+  assert.deepEqual([await p.locator("#skillStartList li").count(), await p.locator("#skillLaterList li").count()], [2, 1]);
+  // items: only what the city sells can be browsed; one copy can't be owned twice; gold stays the same
+  await p.fill("#itemSearch", "secret"); await until(p, "#itemFound", /Nothing for sale matches/);
+  await p.fill("#itemSearch", "90"); await until(p, "#itemFound", /Test Secret Hat/); await p.click("[data-itemadd]"); await until(p, "#itemList", /090\s*Test Secret Hat\s*Head · 50 gold/);
+  await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /Legs · 20 gold · 1 of 1 left/); await p.click("[data-itemadd]"); await until(p, "#itemFound", /all copies in use[\s\S]*Owned/);
+  await until(p, "#itemCount", /^2$/); await p.click('[data-itemrm="90"]'); await until(p, "#itemCount", /^1$/); assert.equal(await text(p, "#charGold"), "25");
   // text typed just before leaving goes to the character it was typed for
   await p.fill("#sheetQuest", "Find <b>it</b>"); await p.fill("#sheetNotes", "For Fern");
   const ash = await p.evaluate(() => [...document.querySelectorAll("#charList a")].find(a => a.textContent === "Ash").hash);
   await p.evaluate(h => { location.hash = h; }, ash); await until(p, "#sheetHead", /Ash/); assert.equal(await p.inputValue("#sheetNotes"), "");
+  await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /all copies in use/); assert.equal(await p.locator("[data-itemadd]").isDisabled(), true); // Fern has the only one
   await p.goBack(); await until(p, "#sheetHead", /Fern/); await p.waitForFunction(() => document.getElementById("sheetNotes").value === "For Fern");
+  await p.selectOption("#itemSlot", "legs");
   if (SHOTS) for (const colorScheme of ["dark", "light"]) {
     await p.emulateMedia({ colorScheme }); await p.setViewportSize({ width: 390, height: 844 }); await p.screenshot({ path: `${SHOTS}/sheet-phone-${colorScheme}.png`, fullPage: true });
-    await p.setViewportSize({ width: 1280, height: 900 }); await p.screenshot({ path: `${SHOTS}/sheet-desktop-${colorScheme}.png`, fullPage: true });
+    await p.locator("#itemAdd").scrollIntoViewIfNeeded(); await p.evaluate(() => document.getElementById("itemCount").scrollIntoView()); await p.waitForTimeout(150); await p.screenshot({ path: `${SHOTS}/items-phone-${colorScheme}.png` });
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.evaluate(() => document.getElementById("skillLeft").scrollIntoView()); await p.waitForTimeout(150); await p.screenshot({ path: `${SHOTS}/items-desktop-${colorScheme}.png` });
+    await p.screenshot({ path: `${SHOTS}/sheet-desktop-${colorScheme}.png`, fullPage: true });
   }
   for (const w of [320, 390, 900, 1280]) { await p.setViewportSize({ width: w, height: 844 }); const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= w, `sheet is ${sw} wide at ${w}`); }
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); await until(p, "#perkMarked", /1 left/);
+  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); await until(p, "#skillLeft", /All chosen/); await until(p, "#itemList", /Test Boots/); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); await until(p, "#perkMarked", /1 left/);
   await p.goto(p.url().replace(/#.*/, "#party")); await p.locator("#charList .badge i").first().waitFor(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/party-icons.png` }); await p.goBack(); await until(p, "#sheetHead", /Fern/);
   await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
   await go(p, "log"); await until(p, "#logList li", /Fern reached level 2[\s\S]*Olive Owner/);

@@ -215,6 +215,22 @@
       <ul class="list" id="perkList"></ul>
     </div>
     <div class="panel">
+      <div class="spread"><h3>Skills</h3><span class="chip" id="skillLeft"></span></div>
+      <ul class="list ticks" id="skillList"></ul>
+      <details id="skillStart"><summary class="sub">Cards you start with</summary><ul class="list" id="skillStartList"></ul></details>
+      <details id="skillLater"><summary class="sub">Higher levels</summary><ul class="list" id="skillLaterList"></ul></details>
+    </div>
+    <div class="panel">
+      <div class="spread"><h3>Items</h3><span class="meta" id="itemCount"></span></div>
+      <ul class="list" id="itemList"></ul>
+      <div id="itemAdd" class="split1" style="gap:10px">
+        <div class="row"><input id="itemSearch" class="grow" type="search" placeholder="Name or number" aria-label="Find an item to add" autocomplete="off">
+          <select id="itemSlot" aria-label="Item slot"><option value="">Any slot</option></select></div>
+        <div class="scrollbox itembox"><ul class="list" id="itemFound"></ul></div>
+        <p class="sub" style="margin:0">Prices include the reputation change. Adding or removing an item doesn't change the character's gold. For an item the city doesn't sell yet, type the number on the card or its full name.</p>
+      </div>
+    </div>
+    <div class="panel">
       <h3>Personal quest</h3>
       <input data-field="quest" id="sheetQuest" maxlength="200" autocomplete="off" aria-label="Personal quest" placeholder="Name and progress">
       <h3>Notes</h3>

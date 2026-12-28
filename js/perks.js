@@ -8,7 +8,9 @@ export function readClassFile(file) {
     if (!/^[a-z0-9-]{1,40}$/.test(c.id) || !Array.isArray(c.names) || !Array.isArray(c.perks)) throw new Error("bad class " + c.id);
     if (c.icon && !/^[A-Za-z0-9+/]+=*$/.test(c.icon)) throw new Error("bad icon " + c.id);
     for (const p of c.perks) if (typeof p.text !== "string" || !(p.count >= 1 && p.count <= 9)) throw new Error("bad perk in " + c.id);
+    for (const x of c.cards || []) if (!Number.isInteger(x.id) || typeof x.name !== "string") throw new Error("bad card in " + c.id);
   }
+  for (const i of file.items || []) if (!Number.isInteger(i.id) || typeof i.name !== "string" || !Number.isFinite(i.cost)) throw new Error("bad item");
   return file;
 }
 // Finds a class by any of its names, however it's spelled in the book data.
