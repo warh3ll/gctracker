@@ -91,7 +91,11 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   assert.equal(await owner.inputValue("#partyName"), save.collections.party.info.name);
   assert.match(await text(owner, "#status"), new RegExp(`^${Object.values(save.collections.progress).filter(p => p.done).length} scenarios completed`));
 
-  for (const tab of ["party", "achievements", "scenarios", "setup", "retirements", "log", "data"]) {
+  // old records have no completion date, so Home doesn't claim to know which scenario was last
+  await go(owner, "home"); assert.equal(await text(owner, "#homeRep"), "+" + totals("rep"));
+  if (!process.env.PAGE_SAVE) { assert.match(await text(owner, "#homeScenario"), /1 completed[\s\S]*#2 Test Attic/); assert.equal(await text(owner, "#homePros"), "Level 2"); assert.equal(await text(owner, "#homeProsNote"), "0 of 5 checks to level 3"); }
+
+  for (const tab of ["home", "party", "achievements", "scenarios", "setup", "retirements", "log", "data"]) {
     await go(owner, tab);
     const w = await owner.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.ok(w[0] <= w[1], `${tab} is wider than the phone: ${w}`);
@@ -116,6 +120,10 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await go(player, "scenarios");
   const next = player.locator("#scenNow [data-done]").first(), num = await next.getAttribute("data-done");
   await next.click(); await until(player, "#toast", new RegExp(`Scenario ${num} completed`));
+  await go(owner, "home"); await until(owner, "#homeScenario", /Last completed scenario[\s\S]*Pat Player/); // appears live for everyone
+  assert.equal(await text(owner, "#homeScenario .sn"), num);
+  assert.match(await text(owner, "#homeFeed"), new RegExp(`^today[\\s\\S]*Scenario ${num},.* completed`, "i"));
+  if (!process.env.PAGE_SAVE) assert.match(await text(owner, "#homeFeed"), /thursday,? 1 january 1970/i); // headings are English whatever the browser's language
   await go(player, "achievements");
   const add = player.locator("#bookList [data-book]").first(), earned = parseInt(await text(player, "#bookCount"));
   await add.click(); await until(player, "#bookCount", new RegExp(`^${earned + 1} of`));
@@ -130,7 +138,12 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   await go(player, "log");
   for (const re of [/Note edited: A note[\s\S]*Olive Owner/, /Note added: A note[\s\S]*Pat Player/, /Robin retired[\s\S]*Pat Player/, new RegExp(`Scenario ${num},.* completed[\\s\\S]*Pat Player`), /Achievement earned[\s\S]*Pat Player/, /Live test[\s\S]*Pat Player/])
     await until(player, "#logList li", re).catch(() => assert.fail(`not in the log: ${re}`));
-  if (SHOTS) await player.screenshot({ path: `${SHOTS}/log-player.png`, fullPage: true });
+  if (SHOTS) for (const page of ["log", "home"]) {
+    await go(player, page);
+    for (const colorScheme of ["dark", "light"]) { await player.emulateMedia({ colorScheme }); await player.screenshot({ path: `${SHOTS}/${page}-phone-${colorScheme}.png`, fullPage: true }); }
+    if (page === "home") for (const colorScheme of ["dark", "light"]) { await player.setViewportSize({ width: 1280, height: 900 }); await player.emulateMedia({ colorScheme }); await player.screenshot({ path: `${SHOTS}/home-desktop-${colorScheme}.png` }); }
+  }
+  await player.setViewportSize({ width: 390, height: 844 }); await go(player, "log");
   await player.selectOption("#logKind", "note"); assert.equal(await player.locator("#logList li").count(), 2);
   await player.selectOption("#logWho", "Olive Owner"); assert.equal(await player.locator("#logList li").count(), 1);
   await player.selectOption("#logKind", "rep"); await player.selectOption("#logWho", "Pat Player");
@@ -163,6 +176,7 @@ test("navigation: drawer, bottom bar, page addresses, account menu and desktop s
   const shown = () => p.locator("section:visible").evaluateAll(l => l.map(s => s.id).join());
   const width = async () => { const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(w[0] <= w[1], `too wide: ${w}`); };
   assert.equal(await shown(), "tab-setup"); // a link opens its own page
+  assert.deepEqual((await p.locator("#bottomBar > *").allInnerTexts()).map(t => t.trim()), ["Menu", "Home", "Party", "Scenarios"]);
   await p.click('#bottomBar [href="#scenarios"]'); assert.equal(await shown(), "tab-scenarios");
   assert.equal(await p.locator('#pages [aria-current="page"]').getAttribute("href"), "#scenarios");
   await p.goBack(); await p.locator("#tab-setup").waitFor(); assert.equal(await shown(), "tab-setup");
@@ -185,6 +199,11 @@ test("navigation: drawer, bottom bar, page addresses, account menu and desktop s
   await menu.click(); await p.locator("#scrim").click({ position: { x: 370, y: 300 } }); await sidebar.waitFor({ state: "hidden" });
   await menu.click(); await p.click('#pages [href="#setup"]'); await sidebar.waitFor({ state: "hidden" }); // the page that's already open
 
+  // without a page in the link, the tracker starts on Home; "Ready to play" opens that scenario's setup
+  await p.goto(base + "?emulator"); await p.locator("#tab-home").waitFor(); assert.equal(await shown(), "tab-home");
+  const chip = p.locator("#homeScenario [data-su]").first(), su = await chip.getAttribute("data-su");
+  await chip.click(); await p.locator("#tab-setup").waitFor(); assert.equal(await p.inputValue("#suScen"), su);
+
   // a wider window while the drawer is open leaves a normal, usable desktop page
   await menu.click(); await p.setViewportSize({ width: 1280, height: 800 });
   await p.locator("#bottomBar").waitFor({ state: "hidden" }); assert.equal(await sidebar.isVisible(), true);
@@ -196,6 +215,7 @@ test("navigation: drawer, bottom bar, page addresses, account menu and desktop s
     assert.ok(main.x >= side.x + side.width, "the sidebar covers the page");
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/desktop-${colorScheme}.png` });
   }
+  await p.click('#pages [href="#home"]');
   for (const w of [900, 899, 320]) { await p.setViewportSize({ width: w, height: 700 }); await width(); }
   assert.deepEqual(p.errors, []);
   await p.context().close();

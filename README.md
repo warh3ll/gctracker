@@ -27,7 +27,7 @@ The free plan has no automatic backups, so make a save code after each session (
 | `index.html`, `css/style.css` | The page |
 | `js/app.js` | Pages, rules and sign-in screens |
 | `js/store.js` | Everything that talks to Firebase |
-| `js/feed.js` | The list of updates shown in the log |
+| `js/feed.js` | The list of updates shown on Home and in the log |
 | `js/savecode.js` | Reading, writing and checking save codes |
 | `firestore.rules` | Who can read and change what. Publish it again in the console whenever it changes |
 
