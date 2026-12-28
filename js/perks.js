@@ -1,6 +1,12 @@
 // Class data: icons and perk lists. The content comes from the private class data file, never from this public code.
 const plain = s => String(s || "").toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "").replace(/s$/, "");
 
+// The text of a card half or an item: {lines: [{t: text, d: indent} | {hex: "x,y,a|x,y,t", d}], tags: [text], lost: 1 | 2}. Older files have none.
+function checkText(x, where) {
+  const ok = x && Array.isArray(x.lines) && Array.isArray(x.tags) && x.tags.every(t => typeof t === "string") && [undefined, 1, 2].includes(x.lost)
+    && x.lines.every(l => l && Number.isInteger(l.d) && l.d >= 0 && l.d <= 9 && (l.hex === undefined ? typeof l.t === "string" : /^\d,\d,[at](\|\d,\d,[at])*$/.test(l.hex)));
+  if (!ok) throw new Error("bad text on " + where);
+}
 // file = {app, format, classes: [{id, names: [], hand, hp: [], icon: base64 svg, perks: [{text, count}], cards}], items}. Throws if it can't be used.
 export function readClassFile(file) {
   if (!file || file.app !== "gloomhaven-tracker-classes" || !Array.isArray(file.classes) || !file.classes.length) throw new Error("not a class data file");
@@ -8,9 +14,15 @@ export function readClassFile(file) {
     if (!/^[a-z0-9-]{1,40}$/.test(c.id) || !Array.isArray(c.names) || !Array.isArray(c.perks)) throw new Error("bad class " + c.id);
     if (c.icon && !/^[A-Za-z0-9+/]+=*$/.test(c.icon)) throw new Error("bad icon " + c.id);
     for (const p of c.perks) if (typeof p.text !== "string" || !(p.count >= 1 && p.count <= 9)) throw new Error("bad perk in " + c.id);
-    for (const x of c.cards || []) if (!Number.isInteger(x.id) || typeof x.name !== "string") throw new Error("bad card in " + c.id);
+    for (const x of c.cards || []) {
+      if (!Number.isInteger(x.id) || typeof x.name !== "string") throw new Error("bad card in " + c.id);
+      if (x.text) for (const half of [x.text.top, x.text.bottom]) checkText(half, "card " + x.id);
+    }
   }
-  for (const i of file.items || []) if (!Number.isInteger(i.id) || typeof i.name !== "string" || !Number.isFinite(i.cost)) throw new Error("bad item");
+  for (const i of file.items || []) {
+    if (!Number.isInteger(i.id) || typeof i.name !== "string" || !Number.isFinite(i.cost)) throw new Error("bad item");
+    if (i.text) checkText(i.text, "item " + i.id);
+  }
   return file;
 }
 // Finds a class by any of its names, however it's spelled in the book data.
