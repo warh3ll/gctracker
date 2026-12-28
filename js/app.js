@@ -125,6 +125,7 @@ function render(){
   $("goldDown").disabled = gold<=0;
 
   renderLog();
+  renderHome(rep, pros);
 
   // achievements
   const achRow = a => `<li><span class="grow1"><div>${esc(a.name)}</div><div class="meta">${esc(who(a.by))} · ${when(a.at)}</div></span>${rmBtn("achievements/"+a.id)}</li>`;
@@ -173,6 +174,11 @@ const whenFull = ms => { if (!ms) return "Date not recorded"; const d = new Date
   return d.toLocaleString(undefined, {day:"numeric", month:"short", ...(d.getFullYear()===new Date().getFullYear() ? {} : {year:"numeric"}), hour:"2-digit", minute:"2-digit"}); };
 const allUpdates = () => updates({ ledger:S.ledger, achievements:S.ach, progress:S.progList, retirements:S.ret, townrecords:S.tr, notes:S.notes, info:S.info }, n => SC_BY[n] ? `Scenario ${n}, ${SC_BY[n][1]}` : `Scenario ${n}`);
 $("logKind").innerHTML += Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+const updateRow = (u, time, action="") => `<li>${u.delta===undefined
+    ? `<span class="delta"><svg class="ic" aria-hidden="true"><use href="#i-${LOG_ICON[u.kind]||"log"}"/></svg></span>`
+    : `<span class="delta ${u.delta>0?"up":"down"}">${u.delta>0?"+":"−"}${Math.abs(u.delta)}</span>`}
+    <span class="grow1"><div class="wrapany">${esc(u.title)}${u.detail?` · ${esc(u.detail)}`:""}</div><div class="meta"><b>${esc(byline(u.by))}</b>${time?" · "+time:""}</div></span>
+    ${action}</li>`;
 function renderLog(){
   const all = allUpdates();
   // By name, because one person can have two ids: their account's and one from an older save code.
@@ -182,11 +188,7 @@ function renderLog(){
   const kind = $("logKind").value, person = sel.value;
   const log = all.filter(u => (!kind || u.kind===kind) && (!person || byline(u.by)===person));
   const shown = S.showAllLog ? log : log.slice(0,50);
-  $("logList").innerHTML = shown.length ? shown.map(u=>`<li>${u.delta===undefined
-      ? `<span class="delta"><svg class="ic" aria-hidden="true"><use href="#i-${LOG_ICON[u.kind]||"log"}"/></svg></span>`
-      : `<span class="delta ${u.delta>0?"up":"down"}">${u.delta>0?"+":"−"}${Math.abs(u.delta)}</span>`}
-      <span class="grow1"><div class="wrapany">${esc(u.title)}${u.detail?` · ${esc(u.detail)}`:""}</div><div class="meta"><b>${esc(byline(u.by))}</b> · ${whenFull(u.at)}</div></span>
-      ${u.undo?rmBtn(u.undo,"Undo"):""}</li>`).join("")
+  $("logList").innerHTML = shown.length ? shown.map(u=>updateRow(u, whenFull(u.at), u.undo?rmBtn(u.undo,"Undo"):"")).join("")
     : `<li class="empty">${all.length ? "No changes match." : "Everything the party records appears here, with who made the change and when."}</li>`;
   $("logCount").textContent = all.length ? `${log.length} of ${all.length}` : "";
   $("logMore").hidden = log.length<=50;
@@ -194,6 +196,43 @@ function renderLog(){
 }
 $("logKind").addEventListener("change",renderLog);
 $("logWho").addEventListener("change",renderLog);
+
+// ---------- home ----------
+function dayName(ms){
+  if (!ms) return "Date not recorded";
+  const d = new Date(ms), now = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ago = Math.round((day(now)-day(d))/864e5);
+  return ago===0 ? "Today" : ago===1 ? "Yesterday"
+    : d.toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long", ...(d.getFullYear()===now.getFullYear() ? {} : {year:"numeric"})});
+}
+function renderHome(rep, pros){
+  const loading = S.loaded.size < 7;
+  // reputation: the bar grows from the middle, left when negative
+  $("homeRep").textContent = (rep>0?"+":"")+fmtN(rep);
+  const m = priceMod(rep), bar = $("homeRepBar"), w = Math.abs(rep)/20*50;
+  bar.className = rep<0 ? "neg" : "pos"; bar.style.width = w+"%"; bar.style.left = (rep<0 ? 50-w : 50)+"%";
+  $("homeRepNote").textContent = m===0 ? "Shop prices unchanged" : `Items cost ${Math.abs(m)} gold ${m<0?"less":"more"}`;
+  // prosperity: the bar shows the way to the next level
+  const lvl = levelOf(pros), from = PROS[lvl-1], to = PROS[lvl];
+  $("homePros").textContent = "Level "+lvl;
+  $("homeProsBar").style.width = (lvl>=9 ? 100 : (pros-from)/(to-from)*100)+"%";
+  $("homeProsNote").textContent = lvl>=9 ? "Maximum prosperity" : `${pros-from} of ${to-from} checks to level ${lvl+1}`;
+
+  const done = S.progList.filter(p=>p.done), last = done.filter(p=>p.doneAt).sort((a,b)=>b.doneAt-a.doneAt)[0];
+  const open = SCEN.filter(r=>S.res[r[0]].state==="available"), n = last && +last.id;
+  $("homeScenario").innerHTML = (loading ? `<h3>Last completed scenario</h3><p class="sub" style="margin:0">Loading…</p>`
+    : last ? `<h3>Last completed scenario</h3><div class="last"><span class="sn">${n}</span><span class="grow1"><div class="lastname">${esc(SC_BY[n] ? SC_BY[n][1] : "Scenario "+n)}</div>
+        <div class="meta"><b>${esc(byline(last.by))}</b> · ${whenFull(last.doneAt)}</div></span></div>`
+    : done.length ? `<h3>Scenarios</h3><div class="lastname">${done.length} completed</div>` // older records have no dates, so the last one isn't known
+    : `<h3>Scenarios</h3><p class="sub" style="margin:0">No scenario completed yet.</p>`)
+    + (!loading && open.length ? `<div class="next"><span class="sub">Ready to play</span>${open.slice(0,5).map(r=>`<a class="chip" href="#setup" data-su="${r[0]}">#${r[0]} ${esc(r[1])}</a>`).join("")}${open.length>5 ? `<a class="more" href="#scenarios">${open.length-5} more</a>` : ""}</div>` : "");
+
+  let day = null;
+  $("homeFeed").innerHTML = allUpdates().slice(0,12).map(u=>{
+    const d = dayName(u.at), head = d===day ? "" : `<li class="grp">${d}</li>`; day = d;
+    return head + updateRow(u, u.at ? new Date(u.at).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"}) : "");
+  }).join("") || `<li class="empty">${loading ? "Loading…" : "Nothing yet. Completed scenarios, reputation changes, notes and more show up here as the party plays."}</li>`;
+}
 
 // ---------- Setup ----------
 const icon=(n,sz)=>ICONS[n]?`<img src="data:image/webp;base64,${ICONS[n]}" alt="" width="${sz||40}" height="${sz||40}" style="object-fit:contain;flex:none">`:"";
@@ -488,15 +527,13 @@ const wide = matchMedia("(min-width: 900px)"); // same width as in style.css
 function showPage(name){
   document.querySelectorAll("#pages a, #bottomBar a").forEach(a => a.hash === "#"+name ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
   document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-"+name);
-  try{ localStorage.setItem("gh-tab",name); }catch(e){}
 }
 const MOVED = { notes: "party" }; // pages that used to exist
 const realPage = p => PAGES.includes(p = MOVED[p] || p) ? p : null;
 const hashPage = () => realPage(location.hash.slice(1));
 addEventListener("hashchange", () => { const p = hashPage(); if (!p) return; showPage(p); closeDrawer(); scrollTo(0,0); });
-(()=>{ let t=null; try{ t=localStorage.getItem("gh-tab"); }catch(e){}
-  const page = hashPage() || realPage(t) || PAGES[0];
-  history.replaceState(null, "", "#"+page); showPage(page); })();
+{ const page = hashPage() || PAGES[0]; // Home, unless the link names a page
+  history.replaceState(null, "", "#"+page); showPage(page); }
 
 // On a phone the sidebar is a drawer. While it's open the rest of the page can't be reached.
 function setDrawer(open){

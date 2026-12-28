@@ -16,6 +16,7 @@
 <svg hidden>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.500 11.500L12 4l8.500 7.500M6 9.500V20h12V9.500M10 20v-6h4v6"/></symbol>
   <symbol id="i-party" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 2.8-6 6.500-6s6.500 2 6.500 6M16 4.800a3.500 3.500 0 010 6.400M18 14.500c2.300.8 3.500 2.700 3.500 5.500"/></symbol>
   <symbol id="i-achievements" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H3.500c0 3 1.300 4.500 3.800 4.800M17 6h3.500c0 3-1.300 4.500-3.800 4.800M12 14v4M8 20h8"/></symbol>
   <symbol id="i-scenarios" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
@@ -33,6 +34,7 @@
 <aside id="sidebar" aria-label="Menu" hidden>
   <div class="brand"><span class="eyebrow">Gloomhaven campaign</span><button class="iconb" id="drawerClose" type="button" aria-label="Close menu"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <nav id="pages" aria-label="Pages">
+    <a href="#home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
     <a href="#party"><svg class="ic" aria-hidden="true"><use href="#i-party"/></svg>Party</a>
     <a href="#achievements"><svg class="ic" aria-hidden="true"><use href="#i-achievements"/></svg>Achievements</a>
     <a href="#scenarios"><svg class="ic" aria-hidden="true"><use href="#i-scenarios"/></svg>Scenarios</a>
@@ -71,8 +73,31 @@
 <div id="offline" class="banner" hidden style="margin-top:14px">You're offline. Keep this page open so your changes can save when you reconnect.</div>
 <div id="bookMissing" class="banner" hidden style="margin-top:14px"></div>
 
+<!-- HOME -->
+<section id="tab-home">
+  <div class="panel" id="homeScenario"></div>
+  <div class="tiles">
+    <a class="panel tile" href="#party">
+      <h3>Reputation</h3>
+      <span class="big" id="homeRep"></span>
+      <span class="meter mid" aria-hidden="true"><i id="homeRepBar"></i></span>
+      <span class="meta" id="homeRepNote"></span>
+    </a>
+    <a class="panel tile" href="#party">
+      <h3>Prosperity</h3>
+      <span class="big" id="homePros"></span>
+      <span class="meter" aria-hidden="true"><i id="homeProsBar"></i></span>
+      <span class="meta" id="homeProsNote"></span>
+    </a>
+  </div>
+  <div class="panel">
+    <div class="spread"><h3>Latest updates</h3><a class="more" href="#log">Full log</a></div>
+    <ul class="list" id="homeFeed"></ul>
+  </div>
+</section>
+
 <!-- PARTY -->
-<section id="tab-party">
+<section id="tab-party" hidden>
   <div class="panel">
     <div class="spread"><h3>Reputation</h3><span id="repMod" class="chip">Shop prices unchanged</span></div>
     <div class="spread"><span class="big" id="repVal">0</span><span class="sub">Range −20 to +20</span></div>
@@ -262,6 +287,7 @@
 
 <nav id="bottomBar" aria-label="Shortcuts" hidden>
   <button id="menuButton" type="button" aria-expanded="false" aria-controls="sidebar"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg>Menu</button>
+  <a href="#home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
   <a href="#party"><svg class="ic" aria-hidden="true"><use href="#i-party"/></svg>Party</a>
   <a href="#scenarios"><svg class="ic" aria-hidden="true"><use href="#i-scenarios"/></svg>Scenarios</a>
 </nav>
