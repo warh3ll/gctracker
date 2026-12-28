@@ -29,3 +29,7 @@ test("characters are listed when added and when updated", () => {
   const u = updates({ ledger: [], achievements: [], townrecords: [], progress: [], notes: [], retirements: [], info: null, characters: [{ id: "c", name: "Robin", cls: "Tester", level: 2, at: 1, by: "a", editedAt: 2, editedBy: "b" }] }, name);
   assert.deepEqual(u.map(x => [x.title, x.detail, x.by]), [["Robin updated", "", "b"], ["Robin added", "Tester, level 2", "a"]]);
 });
+test("a donation names the character; older ones read as before", () => {
+  const u = updates({ achievements: [], townrecords: [], progress: [], notes: [], retirements: [], info: null, ledger: [{ id: "n", track: "gold", delta: 10, reason: "", charId: "c", charName: "Robin", charGold: -10, at: 2, by: "a" }, { id: "o", track: "gold", delta: 10, reason: "", at: 1, by: "a" }] }, name);
+  assert.deepEqual(u.map(x => [x.title, x.detail]), [["gold donated", "by Robin"], ["gold donated", ""]]);
+});

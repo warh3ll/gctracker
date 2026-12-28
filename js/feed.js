@@ -7,7 +7,7 @@ const LEDGER = { rep: "reputation", pros: "prosperity", gold: "gold donated" };
 export function updates(d, scenName) {
   const out = [];
   const add = (kind, at, by, title, detail = "", more = {}) => out.push({ kind, at: Number(at) || 0, by: by || "", title, detail, ...more });
-  for (const e of d.ledger) add(e.track, e.at, e.by, LEDGER[e.track] || String(e.track), e.reason, { delta: Number(e.delta) || 0, undo: "ledger/" + e.id });
+  for (const e of d.ledger) add(e.track, e.at, e.by, LEDGER[e.track] || String(e.track), [e.charName && "by " + e.charName, e.reason].filter(Boolean).join(", "), { delta: Number(e.delta) || 0, undo: "ledger/" + e.id });
   for (const a of d.achievements) add("achievement", a.at, a.by, "Achievement earned: " + a.name, a.kind === "global" ? "Global" : "Party");
   for (const p of d.progress) {
     const name = scenName(+p.id);

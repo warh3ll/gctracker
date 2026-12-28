@@ -29,10 +29,12 @@ export async function openStore() {
         onSnapshot: (cb, fail) => listen(ref, s => cb({ exists: s.exists(), data: () => s.data() }), fail)
       };
     },
-    // All of the writes are saved, or none of them. ops = [path, data], or [path, null] to delete.
+    newId: name => F.doc(F.collection(fs, name)).id,
+    increment: n => F.increment(n), // added on the server, so two changes at once both count
+    // All of the writes are saved, or none of them. ops = [path, data], [path, null] to delete, or [path, fields, true] to change only those fields.
     commit: ops => {
       const batch = F.writeBatch(fs);
-      for (const [path, data] of ops) data === null ? batch.delete(F.doc(fs, path)) : batch.set(F.doc(fs, path), data);
+      for (const [path, data, partly] of ops) data === null ? batch.delete(F.doc(fs, path)) : partly ? batch.update(F.doc(fs, path), data) : batch.set(F.doc(fs, path), data);
       return batch.commit();
     },
     // {collection: {id: fields}} straight from the server, not from this page's copy.

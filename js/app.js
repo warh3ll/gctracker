@@ -126,7 +126,7 @@ function render(){
   // donations
   $("goldVal").textContent = gold+" gold";
   $("goldNote").textContent = gold>=100 ? "Envelope B threshold reached" : `${100-gold} gold to open envelope B`;
-  $("goldDown").disabled = gold<=0;
+  renderDonor(gold);
 
   renderChars(lvl);
   renderSheet(lvl);
@@ -784,8 +784,45 @@ $("repUp").onclick = ()=>addLedger("rep",1,$("repReason"));
 $("repDown").onclick = ()=>addLedger("rep",-1,$("repReason"));
 $("prosUp").onclick = ()=>addLedger("pros",1,$("prosReason"));
 $("prosDown").onclick = ()=>addLedger("pros",-1,$("prosReason"));
-$("goldUp").onclick = ()=>addLedger("gold",10,null);
-$("goldDown").onclick = ()=>addLedger("gold",-10,null);
+// Sanctuary donations. A donation can name the character it came from; the gold is then taken from that character too.
+// {track:"gold", delta, charId, charName, charGold: what was added to the character's gold}. Older donations have no character.
+const OTHER = "other";
+let donating = false;
+const donated = id => S.ledger.filter(e=>e.track==="gold" && (e.charId||OTHER)===id).reduce((n,e)=>n+(Number(e.delta)||0), 0);
+function renderDonor(gold){
+  const chars = S.chars.filter(c=>c.status==="active").sort((a,b)=>String(a.name).localeCompare(String(b.name))), sel = $("donor");
+  const opts = `<option value="">Who donated?</option>` + chars.map(c=>`<option value="${esc(c.id)}">${esc(c.name||"Unnamed")}</option>`).join("") + `<option value="${OTHER}">Someone not listed</option>`;
+  if (sel.dataset.opts !== opts){
+    const mine = chars.filter(c=>c.uid===S.me), keep = sel.dataset.opts ? sel.value : mine.length===1 ? mine[0].id : "";
+    sel.dataset.opts = opts; sel.innerHTML = opts; sel.value = keep===OTHER || chars.some(c=>c.id===keep) ? keep : "";
+  }
+  $("donorRow").hidden = !chars.length;
+  const c = chars.find(x=>x.id===sel.value), who = chars.length ? sel.value : OTHER;
+  $("donorGold").textContent = !c ? "" : c.gold===undefined ? "No gold recorded" : `Has ${Char.sheet(c).gold} gold`;
+  $("goldUp").disabled = donating; $("goldDown").disabled = donating || gold<=0 || (!!who && donated(who)<=0);
+}
+$("donor").addEventListener("change", () => renderDonor(totals().gold));
+function donate(sign){
+  const id = $("donorRow").hidden ? OTHER : $("donor").value, c = S.chars.find(x=>x.id===id);
+  if (!id){ toast("Choose who donated first."); $("donor").focus(); return; }
+  if (donating) return;
+  const gold = c && c.gold!==undefined ? Char.sheet(c).gold : null; // null: this character's gold isn't tracked, so it's left alone
+  if (sign>0 && gold!==null && gold<10){ toast(`${c.name} only has ${gold} gold.`); return; }
+  const entry = {track:"gold", delta:sign*10, reason:"", by:S.me, at:Date.now(), ...(c && {charId:c.id, charName:c.name||"Unnamed"}), ...(gold!==null && {charGold:-sign*10})};
+  const ops = [["ledger/"+db.newId("ledger"), entry]];
+  if (gold!==null) ops.push(["characters/"+c.id, {gold:db.increment(-sign*10)}, true]);
+  donating = true; renderDonor(totals().gold);
+  write(()=>db.commit(ops)).then(ok => { donating = false; render();
+    if (ok && c) toast(sign>0 ? gold===null ? `${c.name} donated 10 gold. Their own gold isn't recorded, so it wasn't changed.` : `${c.name} donated 10 gold and has ${gold-10} left.` : gold===null ? "Donation undone." : `Donation undone. ${c.name} got 10 gold back.`); });
+}
+$("goldUp").onclick = ()=>donate(1);
+$("goldDown").onclick = ()=>donate(-1);
+// Undo in the log: a donation's gold goes back to the character, unless the character has been deleted.
+function removeRecord(path){
+  const e = path.startsWith("ledger/") && S.ledger.find(x=>"ledger/"+x.id===path), c = e && e.charGold && S.chars.find(x=>x.id===e.charId);
+  if (!c){ write(()=>db.doc(path).delete()); return; }
+  write(()=>db.commit([[path, null], ["characters/"+c.id, {gold:db.increment(-e.charGold)}, true]])).then(ok => { if (ok) toast(e.charGold<0 ? `Undone. ${c.name} got ${-e.charGold} gold back.` : `Undone. ${e.charGold} gold was taken from ${c.name}.`); });
+}
 $("logMore").onclick = ()=>{ S.showAllLog=!S.showAllLog; render(); };
 
 function saveName(){
@@ -860,7 +897,7 @@ document.addEventListener("click", e=>{
     return; }
   const rm = e.target.closest("[data-rm]");
   if (rm){ const key=rm.dataset.rm;
-    if (S.confirm===key){ S.confirm=null; write(()=>db.doc(key).delete()); }
+    if (S.confirm===key){ S.confirm=null; removeRecord(key); }
     else { S.confirm=key; render(); }
     return;
   }

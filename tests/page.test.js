@@ -291,6 +291,29 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   await p.fill("#itemSearch", "90"); await until(p, "#itemFound", /Test Secret Hat/); await p.click("[data-itemadd]"); await until(p, "#itemList", /090\s*Test Secret Hat\s*Head · 50 gold/);
   await p.fill("#itemSearch", "boo"); await until(p, "#itemFound", /Legs · 20 gold · 1 of 1 left/); await p.click("[data-itemadd]"); await until(p, "#itemFound", /all copies in use[\s\S]*Owned/);
   await until(p, "#itemCount", /^2$/); await p.click('[data-itemrm="90"]'); await until(p, "#itemCount", /^1$/); assert.equal(await text(p, "#charGold"), "25");
+  // donations: the character pays, and both ways of undoing give the gold back
+  const total = parseInt(await (await p.locator("#goldVal")).textContent()), sheet = p.url();
+  const see = async (sum, note) => { await until(p, "#goldVal", new RegExp(`^${sum} gold$`)); await p.waitForFunction(([src]) => new RegExp(src).test(document.getElementById("donorGold").textContent), [note.source]); };
+  await go(p, "party"); await p.click("#goldUp"); await until(p, "#toast", /Choose who donated/);
+  await p.selectOption("#donor", { label: "Fern" }); await see(total, /Has 25 gold/); assert.equal(await p.locator("#goldDown").isDisabled(), true); // Fern has given nothing yet
+  if (SHOTS) {
+    for (const [name, width, colorScheme] of [["phone-light", 390, "light"], ["phone-dark", 390, "dark"], ["desktop-dark", 1280, "dark"], ["desktop-light", 1280, "light"]]) {
+      await p.setViewportSize({ width, height: 844 }); await p.emulateMedia({ colorScheme }); await p.locator("#donorRow").evaluate(e => e.scrollIntoView({ block: "center" })); await p.screenshot({ path: `${SHOTS}/donate-${name}.png` });
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
+  }
+  await p.dblclick("#goldUp"); await see(total + 10, /Has 15 gold/);
+  await p.click("#goldUp"); await see(total + 20, /Has 5 gold/); await p.click("#goldUp"); await until(p, "#toast", /only has 5 gold/); await see(total + 20, /Has 5 gold/);
+  await p.click("#goldDown"); await see(total + 10, /Has 15 gold/);
+  await p.selectOption("#donor", { label: "Ash" }); await p.click("#goldUp"); await see(total + 20, /No gold recorded/); await p.click("#goldDown"); await see(total + 10, /No gold recorded/);
+  await p.selectOption("#donor", "other"); await p.click("#goldUp"); await see(total + 20, /^$/); await p.click("#goldDown"); await see(total + 10, /^$/); // as donations worked before
+  await go(p, "log"); await p.selectOption("#logKind", "gold");
+  for (const left of [2, 1, 0]) { // the undo entry (−10), then both of Fern's donations
+    const b = p.locator("#logList li").filter({ hasText: "by Fern" }).first().locator("[data-rm]"); await b.click(); await b.click(); await until(p, "#toast", /Undone/);
+    await p.waitForFunction(n => [...document.querySelectorAll("#logList li")].filter(l => l.textContent.includes("by Fern")).length === n, left);
+  }
+  await p.selectOption("#logKind", ""); await go(p, "party"); await p.selectOption("#donor", { label: "Fern" }); await see(total, /Has 25 gold/);
+  await p.goto(sheet); await until(p, "#charGold", /^25$/);
   // text typed just before leaving goes to the character it was typed for
   await p.fill("#sheetQuest", "Find <b>it</b>"); await p.fill("#sheetNotes", "For Fern");
   const ash = await p.evaluate(() => [...document.querySelectorAll("#charList a")].find(a => a.textContent === "Ash").hash);
