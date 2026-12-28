@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false };
 const names = {}; // author id -> name
 let db = null, store = null;
 
@@ -170,6 +170,7 @@ function render(){
 
   renderBook();
   renderOwner();
+  renderWelcome();
 }
 
 // ---------- log ----------
@@ -278,6 +279,47 @@ function editChar(c){
   $("charFormTitle").textContent = "Edit "+(c.name||"character"); $("charSave").textContent = "Save changes"; $("charCancel").hidden = false; $("charHint").hidden = true; $("charBox").open = true;
   $("charBox").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"});
 }
+
+// ---------- first visit ----------
+// Shown on Home to a player who has never had a character of their own, until they choose one, add one or skip.
+const skipKey = () => "gctracker-welcomed-"+S.me;
+const skipped = () => { try { return !!localStorage.getItem(skipKey()); } catch(e){ return false; } };
+let welcomeDone = false;
+function renderWelcome(){
+  const show = !!S.me && !welcomeDone && !skipped() && S.loaded.has("people") && (S.needName || !S.owner && !S.charsOff && S.loaded.has("characters") && !S.chars.some(c=>c.uid===S.me));
+  $("welcome").hidden = !show; if (!show) return;
+  const free = S.chars.filter(c=>c.status==="active" && !c.uid).sort((a,b)=>(a.at||0)-(b.at||0));
+  $("welcomeNameBox").hidden = !S.needName;
+  $("welcomeNote").textContent = free.length ? "The character gets linked to your account. You can change this later on the Party page." : "Every character already has a player. Add yours, or skip and do it later on the Party page.";
+  $("welcomeList").innerHTML = free.map(c=>`<li>${classBadge(c.cls)}<span class="grow1"><div class="wrapany">${esc(c.name||"Unnamed")}</div><div class="meta">${[c.cls, c.level&&"level "+c.level, c.player&&"played by "+c.player].filter(Boolean).map(esc).join(" · ")}</div></span><button class="b w" data-claim="${esc(c.id)}" aria-label="I play ${esc(c.name||"Unnamed")}">That's me</button></li>`).join("");
+}
+// People who sign in by email have no name yet, and the log needs one.
+async function welcomeName(){
+  if (!S.needName) return true;
+  const name = $("welcomeName").value.trim();
+  if (!name){ toast("Type your name first, so the party can see who made a change."); $("welcomeName").focus(); return false; }
+  if (!await write(()=>db.doc("people/"+S.me).set({name}))) return false;
+  S.needName = false; names[S.me] = name; return true;
+}
+let welcoming = false;
+async function welcomeStep(then){
+  if (welcoming) return; welcoming = true; // a double tap mustn't run it twice
+  try { if (await welcomeName() && await then() !== false){ welcomeDone = true; } } finally { welcoming = false; render(); }
+}
+$("welcomeList").addEventListener("click", e => {
+  const b = e.target.closest("[data-claim]"); if (!b) return;
+  welcomeStep(async () => {
+    const c = S.chars.find(x=>x.id===b.dataset.claim);
+    if (!c || c.uid){ toast("Someone else just chose that character."); return false; }
+    if (!await saveChar(c.id, {uid:S.me})) return false;
+    location.hash = "character/"+c.id; toast(`You're playing ${c.name||"this character"}.`);
+  });
+});
+$("welcomeAdd").onclick = () => welcomeStep(() => {
+  const open = () => { resetCharForm(); fillCharUser(S.me); $("charBox").open = true; $("charBox").scrollIntoView({block:"start"}); $("charName").focus({preventScroll:true}); };
+  addEventListener("hashchange", open, {once:true}); location.hash = "party";
+});
+$("welcomeSkip").onclick = () => welcomeStep(() => { try { localStorage.setItem(skipKey(), "1"); } catch(e){} });
 
 // ---------- character page ----------
 const sheetById = id => S.chars.find(c=>c.id===id), sheetChar = () => sheetById(S.sheetId);
@@ -841,6 +883,11 @@ $("goldUp").onclick = ()=>donate(1);
 $("goldDown").onclick = ()=>donate(-1);
 // Undo in the log: a donation's gold goes back to the character, unless the character has been deleted.
 function removeRecord(path){
+  if (path.startsWith("members/")){ // a removed player may still have the link, so it stops working too
+    const links = S.invites.map(i=>["invites/"+i.id, null]);
+    write(()=>db.commit([[path, null], ...links])).then(ok => { if (ok) toast(links.length ? "Removed. The invite link was turned off too, so it can't be used to come back." : "Removed.", 6000); });
+    return;
+  }
   const e = path.startsWith("ledger/") && S.ledger.find(x=>"ledger/"+x.id===path), c = e && e.charGold && S.chars.find(x=>x.id===e.charId);
   if (!c){ write(()=>db.doc(path).delete()); return; }
   write(()=>db.commit([[path, null], ["characters/"+c.id, {gold:db.increment(-e.charGold)}, true]])).then(ok => { if (ok) toast(e.charGold<0 ? `Undone. ${c.name} got ${-e.charGold} gold back.` : `Undone. ${e.charGold} gold was taken from ${c.name}.`); });
@@ -954,13 +1001,33 @@ function renderOwner(){
     : `Loaded: ${CLASS_FILE.classes.length} classes.${unmatched.length ? ` No match for these names in the book data: ${unmatched.join(", ")}.` : ""} Choose a file to replace it.`;
   $("memberList").innerHTML = [...S.members].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>
     `<li><span class="grow1"><div style="overflow-wrap:anywhere">${esc(m.id)}</div><div class="meta">${m.role==="owner"?"Owner":"Player"}</div></span>${m.role==="owner"?"":rmBtn("members/"+m.id)}</li>`).join("");
+  const link = S.invites[0];
+  $("linkRow").hidden = !link; $("linkMake").hidden = !!link || S.invitesOff || !S.loaded.has("invites"); $("linkShare").hidden = !navigator.share;
+  $("linkText").value = link ? inviteUrl(link.id) : "";
+  $("linkOff").innerHTML = link ? rmBtn("invites/"+link.id, "Turn off the link") : "";
+  $("linkNote").textContent = S.invitesOff ? "Invite links aren't switched on yet. Publish the new database rules in Firebase first."
+    : link ? `Anyone who opens this link and signs in joins as a player, until you turn it off (created ${when(link.at)}).` : "With an invite link, players join by themselves. You don't need to know their addresses.";
 }
+// The page's own address, with only what has to come back: the invite, and the emulator in tests.
+const backUrl = code => { const u = new URL(location.pathname, location.origin); if (new URLSearchParams(location.search).has("emulator")) u.searchParams.set("emulator", ""); if (code) u.searchParams.set("join", code); return u.href; };
+const inviteUrl = code => backUrl(code);
+$("linkMake").onclick = () => {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", code = Array.from(crypto.getRandomValues(new Uint32Array(24)), n => abc[n % abc.length]).join("");
+  $("linkMake").disabled = true;
+  write(()=>db.doc("invites/"+code).set({at:Date.now()})).then(()=>{ $("linkMake").disabled = false; });
+};
+$("linkText").onfocus = e => e.target.select();
+$("linkCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("linkText").value); toast("Link copied. Send it to your party."); }
+  catch(e){ $("linkText").focus(); toast("Couldn't copy it. The link is selected, so you can copy it yourself."); }
+};
+$("linkShare").onclick = () => navigator.share({title:"Gloomhaven campaign", text:"Join our Gloomhaven campaign tracker. Open the link and sign in:", url:$("linkText").value}).catch(()=>{});
 $("inviteForm").addEventListener("submit", e=>{
   e.preventDefault();
   const email = $("inviteEmail").value.trim().toLowerCase();
   if (!email || email.includes("/")) return;
   if (S.members.some(m=>m.id===email)){ toast("They're already on the list."); return; }
-  write(()=>db.doc("members/"+email).set({role:"player", at:Date.now()})).then(ok=>{ if(ok){ $("inviteEmail").value=""; toast("Invited. Send them the link to this page."); } });
+  write(()=>db.doc("members/"+email).set({role:"player", at:Date.now()})).then(ok=>{ if(ok){ $("inviteEmail").value=""; toast("Invited. Send them the address of this page."); } });
 });
 $("bookFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -1053,10 +1120,43 @@ $("bkImport").onclick = async () => {
 };
 
 // ---------- sign-in ----------
-function gate(msg, {signIn=false, other=false} = {}){
+let joinCode = "", mailLink = ""; // from an invite link, and from a sign-in email
+function gate(msg, {signIn=false, other=false, finish=false} = {}){
   $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = true; document.body.classList.remove("inside"); $("gate").hidden = false; $("partyName").hidden = true; $("gateTitle").hidden = false; $("status").textContent = "";
   $("gateMsg").textContent = msg; $("signIn").hidden = !signIn; $("gateOut").hidden = !other;
+  $("mailShow").hidden = !signIn; $("mailForm").hidden = !finish;
+  $("mailLabel").textContent = finish ? "The address the link was sent to" : "You get an email with a link that signs you in, without a password."; $("mailSend").textContent = finish ? "Finish signing in" : "Send the link";
 }
+const MAIL_KEY = "gctracker-mail"; // so the address needn't be typed again when the link is opened on the same device
+const mailError = code => code==="auth/operation-not-allowed" || code==="auth/admin-restricted-operation" ? "Sign-in by email isn't switched on yet. Use Google, or ask the person who runs your campaign."
+  : code==="auth/quota-exceeded" || code==="auth/too-many-requests" ? "No more sign-in emails can be sent today, because only a few a day are free. Use Google, or try again tomorrow."
+  : code==="auth/invalid-email" || code==="auth/missing-email" ? "That isn't the right email address. Check it and try again."
+  : code==="auth/invalid-action-code" || code==="auth/expired-action-code" ? "That sign-in link has expired or was already used. Ask for a new one."
+  : code==="auth/unauthorized-continue-uri" || code==="auth/unauthorized-domain" ? "This web address isn't allowed to sign in yet. Add it under Authorized domains in Firebase."
+  : "That didn't work. Check your connection and try again.";
+$("mailShow").onclick = () => { $("mailForm").hidden = false; $("mailShow").hidden = true; $("mailAddress").focus(); };
+async function finishMail(email){
+  try { await store.finishMail(email, mailLink); try { localStorage.removeItem(MAIL_KEY); } catch(e){} mailLink = ""; }
+  catch(e){
+    if (e.code==="auth/invalid-email") gate(mailError(e.code), {finish:true});
+    else { mailLink = ""; gate(mailError(e.code), {signIn:true}); }
+  }
+}
+$("mailForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = $("mailAddress").value.trim(); if (!email) return;
+  $("mailSend").disabled = true;
+  try {
+    if (mailLink) await finishMail(email);
+    else {
+      await store.sendMail(email, backUrl(joinCode));
+      try { localStorage.setItem(MAIL_KEY, email); } catch(err){}
+      $("mailForm").hidden = true; $("mailShow").hidden = false; $("mailShow").textContent = "Send it again";
+      $("gateMsg").textContent = `We sent a sign-in link to ${email}. Open it on this device. If it isn't there in a few minutes, look in your spam folder.`;
+    }
+  } catch(err){ $("gateMsg").textContent = mailError(err.code); }
+  finally { $("mailSend").disabled = false; }
+});
 $("signIn").onclick = () => store.signIn().catch(e => {
   if (e.code==="auth/popup-closed-by-user" || e.code==="auth/cancelled-popup-request") return;
   $("gateMsg").textContent = e.code==="auth/popup-blocked" ? "Your browser blocked the sign-in window. Allow pop-ups for this page and try again."
@@ -1078,10 +1178,19 @@ function enter(user, role){
   });
   db.doc("party/info").onSnapshot(s=>{ S.info = s.exists ? s.data() : null; S.loaded.add("info"); render(); }, fail);
   for (const [name,key] of BK_COLS) list(name, key);
-  if (S.owner) db.collection("members").onSnapshot(q=>{ S.members=q.docs.map(d=>({...d.data(), id:d.id})); renderOwner(); }, fail);
-  const myName = (user.displayName || "Player").slice(0,80);
-  names[S.me] = myName;
-  db.doc("people/"+S.me).onSnapshot(s=>{ if (!s.exists || s.data().name!==myName) db.doc("people/"+S.me).set({name:myName}).catch(()=>{}); }, fail);
+  if (S.owner){
+    db.collection("members").onSnapshot(q=>{ S.members=q.docs.map(d=>({...d.data(), id:d.id})); renderOwner(); }, fail);
+    db.collection("invites").onSnapshot(q=>{ S.invites=q.docs.map(d=>({...d.data(), id:d.id})); S.loaded.add("invites"); renderOwner(); }, e=>{ if (e.code==="permission-denied"){ S.invitesOff = true; renderOwner(); } else fail(e); });
+  }
+  const myName = (user.displayName || "").slice(0,80);
+  names[S.me] = myName || "Player";
+  // Google gives a name. With sign-in by email, the welcome asks for one.
+  db.doc("people/"+S.me).onSnapshot(s=>{
+    S.needName = !myName && !s.exists;
+    if (myName && (!s.exists || s.data().name!==myName)) db.doc("people/"+S.me).set({name:myName}).catch(()=>{});
+    if (!myName && s.exists) showAccount({email:user.email, displayName:s.data().name});
+    S.loaded.add("people"); render();
+  }, fail);
   db.collection("people").onSnapshot(q=>{ q.docs.forEach(d=>{ names[d.id]=d.data().name; }); render(); }, fail);
   db.doc("book/lists").onSnapshot(s=>{ S.book = s.exists ? JSON.parse(s.data().json) : null; if (S.book) applyBook(S.book); render(); }, fail);
   db.doc("book/classes").onSnapshot(s=>{ applyClasses(s.exists ? s.data().json : null); render(); }, fail);
@@ -1095,17 +1204,38 @@ function enter(user, role){
   catch(e){ gate("The page couldn't reach Firebase. Check your connection and reload."); return; }
   if (!store){ gate("This tracker isn't connected to its database yet."); return; }
   db = store.db;
-  let stop = null, inside = false;
+  const q = new URLSearchParams(location.search), found = q.get("join") || "";
+  if (/^[A-Za-z0-9]{20,40}$/.test(found)) joinCode = found;
+  if (store.isMailLink(location.href)) mailLink = location.href;
+  // The sign-in code works once, so it leaves the address bar at once. The invite stays until it's used, so a reload keeps it.
+  const tidy = () => { if (location.search !== new URL(backUrl(joinCode)).search) history.replaceState(null, "", backUrl(joinCode)+location.hash); };
+  if (mailLink) tidy();
+  let stop = null, inside = false, joining = false; // joining: the invite link was tried, and its own messages stay on the page
+  async function join(email){
+    const code = joinCode; joinCode = ""; joining = true; tidy(); gate("Joining the campaign…");
+    try { await db.doc("members/"+email).set({role:"player", at:Date.now(), invite:code}); } // the listener below then lets them in
+    catch(e){ if (!inside) gate(e.code==="permission-denied" ? "This invite link doesn't work any more. Ask the person who runs your campaign for a new one." : "Joining didn't work. Check your connection, then open the invite link again.", {other:true}); }
+  }
   store.onUser(user => {
     if (stop){ stop(); stop = null; }
+    joining = false;
     if (inside){ location.reload(); return; } // signed out: start again with nothing left on the page
-    if (!user){ gate("Sign in to open your party's campaign. You need an invite from the person who runs it.", {signIn:true}); return; }
+    if (!user){
+      let saved = ""; try { saved = localStorage.getItem(MAIL_KEY) || ""; } catch(e){}
+      if (mailLink && saved){ gate("Signing you in…"); finishMail(saved); }
+      else if (mailLink) gate("Type your email address once more to finish signing in.", {finish:true});
+      else gate(joinCode ? "You've been invited to a Gloomhaven campaign. Sign in to join the party." : "Sign in to open your party's campaign. You need an invite from the person who runs it.", {signIn:true});
+      return;
+    }
+    mailLink = "";
     const email = (user.email||"").toLowerCase();
     // The player's own invite: they get in as soon as it's added, and are shut out as soon as it's removed.
     stop = db.doc("members/"+email).onSnapshot(m => {
-      if (m.exists && !inside){ inside = true; enter(user, m.data().role); }
+      if (m.pending) return; // joining only counts once the server has accepted it
+      if (m.exists && !inside){ inside = true; if (joinCode){ joinCode = ""; tidy(); } enter(user, m.data().role); }
       else if (!m.exists && inside) location.reload();
-      else if (!m.exists) gate(`${email} isn't on the invite list. Ask the person who runs your campaign to invite this address. This page opens by itself once they do.`, {other:true});
+      else if (!m.exists && joinCode) join(email);
+      else if (!m.exists && !joining) gate(`${email} isn't on the invite list. Ask the person who runs your campaign to invite this address. This page opens by itself once they do.`, {other:true});
     }, () => { if (!inside) gate("Your invite couldn't be checked. Reload the page to try again.", {other:true}); });
   });
 })();

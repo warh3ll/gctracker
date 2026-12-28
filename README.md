@@ -11,12 +11,12 @@ Never commit book scans, artwork, the book data file, save codes, backups, playe
 ## Setting it up
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a project on the free Spark plan.
-2. Authentication: turn on the **Google** sign-in method, then add `warh3ll.github.io` under Settings > Authorized domains.
+2. Authentication: turn on the **Google** sign-in method. For players without a Google account, also turn on **Email/Password** and, under it, **Email link (passwordless sign-in)**; the free plan sends 5 of those emails a day. Then add `warh3ll.github.io` under Settings > Authorized domains.
 3. Firestore Database: create a database in production mode. In its **Rules** tab, replace everything with the contents of `firestore.rules` and publish.
 4. In Firestore's **Data** tab, start a collection called `members`. Add a document whose ID is your own Google address in lowercase, with one text field: `role` = `owner`.
 5. The web app settings from Project settings are already in `js/firebase-config.js`. Replace them if you move to another Firebase project.
 6. In this repository's Settings > Pages, deploy from the `main` branch, root folder.
-7. Open <https://warh3ll.github.io/gctracker/> and sign in. On the Data page, load the book data file and the class data file, and restore your save code. Then invite your players from the Party page.
+7. Open <https://warh3ll.github.io/gctracker/> and sign in. On the Data page, load the book data file and the class data file, and restore your save code. Then create an invite link under Players on the Party page and send it to your party. Anyone who opens it and signs in joins as a player until you turn it off. Removing a player turns it off too.
 
 The free plan has no automatic backups, so make a save code after each session (Data > Back up & restore).
 

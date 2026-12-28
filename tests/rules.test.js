@@ -23,7 +23,7 @@ beforeEach(async () => {
 
 test("strangers, unverified addresses and signed-out visitors get nothing", async () => {
   for (const d of [env.unauthenticatedContext().firestore(), as("s", "stranger@example.com"), as("p", "pat@example.com", false)]) {
-    for (const c of [...DATA, "book", "people", "members"]) {
+    for (const c of [...DATA, "book", "people", "members", "invites"]) {
       await no(getDocs(collection(d, c)));
       await no(setDoc(doc(d, c + "/new"), { a: 1 }));
     }
@@ -97,4 +97,29 @@ test("the owner can restore a big save in one step; a player can't", async () =>
   const fill = d => { const b = writeBatch(d); for (let i = 0; i < 600; i++) b.set(doc(d, "ledger/r" + i), { delta: 1, by: "old", at: i }); return b.commit(); };
   await no(fill(as("pat", "pat@example.com")));
   await yes(fill(as("o", "owner@example.com")));
+});
+test("an invite link lets people add themselves as players, while it's on", async () => {
+  const code = "TestInviteCode2345678901", owner = as("o", "owner@example.com"), d = as("n", "New@Example.com"), me = doc(d, "members/new@example.com"), join = { role: "player", at: 1, invite: code };
+  await no(setDoc(me, join)); // no such link yet
+  await yes(setDoc(doc(owner, "invites/" + code), { at: 1 }));
+  for (const bad of [{ role: "owner" }, { invite: "TestInviteCode2345678902" }, { invite: "short" }, { invite: 5 }, { invite: code + "/a/b" }, { at: "x" }, { extra: 1 }]) await no(setDoc(me, { ...join, ...bad }));
+  await no(setDoc(me, { role: "player", at: 1 }));
+  await no(setDoc(doc(d, "members/other@example.com"), join)); // only themselves
+  await no(setDoc(doc(as("n", "new@example.com", false), "members/new@example.com"), join)); // unverified address
+  await no(getDocs(collection(d, "notes")));
+  await yes(setDoc(me, join)); await yes(getDocs(collection(d, "notes")));
+  await no(setDoc(me, { ...join, role: "owner" })); await no(updateDoc(me, { at: 2 }));
+  await no(setDoc(doc(as("o", "owner@example.com"), "members/owner@example.com"), join)); // the owner stays the owner
+  // Removing a player and the link together keeps them out.
+  const b = writeBatch(owner); b.delete(doc(owner, "members/new@example.com")); b.delete(doc(owner, "invites/" + code)); await yes(b.commit());
+  await no(getDocs(collection(d, "notes"))); await no(setDoc(me, join));
+});
+test("only the owner sees and makes invite links", async () => {
+  const code = "TestInviteCode2345678901", owner = as("o", "owner@example.com");
+  await no(setDoc(doc(owner, "invites/short"), { at: 1 })); await no(setDoc(doc(owner, "invites/" + code), { at: 1, extra: 1 }));
+  await yes(setDoc(doc(owner, "invites/" + code), { at: 1 })); await yes(getDocs(collection(owner, "invites")));
+  for (const d of [as("pat", "pat@example.com"), as("s", "stranger@example.com")]) {
+    await no(getDoc(doc(d, "invites/" + code))); await no(getDocs(collection(d, "invites")));
+    await no(setDoc(doc(d, "invites/" + code.replace("T", "U")), { at: 1 })); await no(deleteDoc(doc(d, "invites/" + code)));
+  }
 });
