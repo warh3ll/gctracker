@@ -253,6 +253,45 @@ test("navigation: drawer, bottom bar, page addresses, account menu and desktop s
   await p.context().close();
 });
 
+test("character page: experience, levels, gold, checkmarks, perks and text", async () => {
+  const p = await open(); await signIn(p, "owner@example.com", "Olive Owner"); await go(p, "party");
+  for (const [name, by] of [["Fern", "Kim"], ["Ash", "Lee"]]) {
+    await p.click("#charFormTitle"); await p.fill("#charName", name); await p.selectOption("#charClass", { index: 1 }); await p.fill("#charPlayer", by); await p.click("#charSave");
+    await until(p, "#charList li", new RegExp(name)); await p.locator("#charSave").waitFor({ state: "hidden" });
+  }
+  await p.click("#charList a >> text=Fern"); await until(p, "#sheetHead", /Fern[\s\S]*Tester · level 1 · played by Kim/);
+  const url = p.url(); assert.match(url, /#character\/\w+$/);
+  assert.equal(await p.locator('#bottomBar [aria-current="page"]').getAttribute("href"), "#party");
+  assert.match(await text(p, "#goldStart"), /starts with 30 gold/);
+  // the city is level 2, so a level 1 character may go up without experience; use experience instead
+  await p.fill("#xpBy", "50"); await p.locator("#xpForm button[type=submit]").dblclick(); await until(p, "#xpVal", /^50$/); // not 100
+  await until(p, "#xpNext", /Level 2 reached/); await p.click("#levelUp"); await until(p, "#sheetHead", /level 2/); await until(p, "#xpNext", /45 to level 3/);
+  assert.equal(await p.locator("#levelUp").isVisible(), false);
+  await p.fill("#xpBy", "30"); await p.click("#xpLess"); await until(p, "#xpVal", /^45$/); // not below what level 2 needs
+  await p.fill("#goldBy", "40"); await p.keyboard.press("Enter"); await until(p, "#charGold", /^40$/);
+  await p.fill("#goldBy", "15"); await p.click("#goldLess"); await until(p, "#charGold", /^25$/);
+  for (let i = 1; i <= 4; i++) { await p.click("#checkUp"); await until(p, "#checkVal", new RegExp(`^${i} of 18`)); }
+  await p.click("#extraUp"); await until(p, "#perkTotal", /^3$/); await until(p, "#perkFrom", /1 from levels · 1 from battle goals · 1 from retirements/);
+  // text typed just before leaving goes to the character it was typed for
+  await p.fill("#sheetQuest", "Find <b>it</b>"); await p.fill("#sheetNotes", "For Fern");
+  const ash = await p.evaluate(() => [...document.querySelectorAll("#charList a")].find(a => a.textContent === "Ash").hash);
+  await p.evaluate(h => { location.hash = h; }, ash); await until(p, "#sheetHead", /Ash/); assert.equal(await p.inputValue("#sheetNotes"), "");
+  await p.goBack(); await until(p, "#sheetHead", /Fern/); await p.waitForFunction(() => document.getElementById("sheetNotes").value === "For Fern");
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) {
+    await p.emulateMedia({ colorScheme }); await p.setViewportSize({ width: 390, height: 844 }); await p.screenshot({ path: `${SHOTS}/sheet-phone-${colorScheme}.png`, fullPage: true });
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.screenshot({ path: `${SHOTS}/sheet-desktop-${colorScheme}.png`, fullPage: true });
+  }
+  for (const w of [320, 390, 900, 1280]) { await p.setViewportSize({ width: w, height: 844 }); const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= w, `sheet is ${sw} wide at ${w}`); }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>");
+  await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
+  await go(p, "log"); await until(p, "#logList li", /Fern reached level 2[\s\S]*Olive Owner/);
+  await go(p, "party"); await p.locator("#charList li").filter({ hasText: "Fern" }).locator("[data-cret]").click();
+  assert.deepEqual([await p.inputValue("#retPerks"), await p.inputValue("#retQuest")], ["3", "Find <b>it</b>"]);
+  await p.evaluate(() => { location.hash = "character/gone"; }); await until(p, "#sheetNoneText", /isn't in the tracker/);
+  assert.deepEqual(p.errors, []); await p.context().close();
+});
+
 test("the page keeps working while the published rules don't know about characters", async () => {
   const url = "http://127.0.0.1:8080/emulator/v1/projects/demo-gctracker:securityRules", now = await readFile(join(ROOT, "firestore.rules"), "utf8");
   const publish = async content => assert.ok((await fetch(url, { method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content }] } }) })).ok);
