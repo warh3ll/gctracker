@@ -20,7 +20,7 @@ let server, browser, base;
 
 before(async () => {
   server = createServer(async (q, r) => {
-    const p = normalize(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html");
+    const p = normalize(new URL(q.url, "http://x").pathname.replace(/\/$/, "/index.html"));
     try { const b = await readFile(join(ROOT, p)); r.writeHead(200, { "Content-Type": TYPES[extname(p)] || "text/plain" }).end(b); } catch { r.writeHead(404).end(); }
   }).listen(0, "127.0.0.1");
   await new Promise(ok => server.once("listening", ok));
@@ -47,14 +47,20 @@ async function open(path = "?emulator") {
   return page;
 }
 // Google's pop-up needs the internet, so the page's one signInWithPopup call is swapped for a test Google account.
-async function signIn(page, email, name) {
-  await page.evaluate(token => { window.testToken = token; }, JSON.stringify({ sub: email, email, email_verified: true, name }));
+const PHOTO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Crect width='9' height='9' fill='teal'/%3E%3C/svg%3E";
+async function signIn(page, email, name, picture = PHOTO) {
+  await page.evaluate(token => { window.testToken = token; }, JSON.stringify({ sub: email, email, email_verified: true, name, picture }));
   await page.click("#signIn");
 }
 const text = (page, sel) => page.locator(sel).innerText();
 const until = (page, sel, re) => page.locator(sel).filter({ hasText: re }).waitFor({ timeout: 8000 });
+// Pages are reached the way a phone user would: the menu button, then the drawer.
+async function go(page, name) {
+  await page.click("#menuButton"); await page.click(`#pages [href="#${name}"]`);
+  await page.locator(`#tab-${name}`).waitFor(); await page.locator("#sidebar").waitFor({ state: "hidden" });
+}
 async function restore(page, code) {
-  await page.click('[data-tab="notes"]'); await page.fill("#bkIn", code); await page.click("#bkImport");
+  await go(page, "notes"); await page.fill("#bkIn", code); await page.click("#bkImport");
   await until(page, "#bkImport", /records now/); await page.click("#bkImport");
   await until(page, "#bkMsg", /Restored|failed/); return text(page, "#bkMsg");
 }
@@ -69,13 +75,14 @@ test("without Firebase settings the page says so", async () => {
 test("owner loads the book, restores, invites; player edits live and is shut out", async () => {
   const owner = await open(); await signIn(owner, "owner@example.com", "Olive Owner");
   await until(owner, "#bookMissing", /isn't loaded/);
+  await owner.click("#menuButton"); await owner.locator("#accountPhoto").waitFor(); await owner.click("#drawerClose");
   await owner.setInputFiles("#bookFile", { name: "book.json", mimeType: "application/json", buffer: Buffer.from(book) });
   await until(owner, "#bookState", /Loaded:/);
 
   const n = Save.count(save);
   assert.match(await restore(owner, await Save.encode(save)), new RegExp(`all ${n} records match`));
   const totals = t => Object.values(save.collections.ledger).filter(e => e.track === t).reduce((a, e) => a + e.delta, 0);
-  await owner.click('[data-tab="party"]');
+  await go(owner, "party");
   assert.equal(await text(owner, "#repVal"), "+" + totals("rep"));
   assert.match(await text(owner, "#prosChecks"), new RegExp(`^${totals("pros")} of`));
   assert.equal(await text(owner, "#goldVal"), totals("gold") + " gold");
@@ -84,7 +91,7 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   assert.match(await text(owner, "#status"), new RegExp(`^${Object.values(save.collections.progress).filter(p => p.done).length} scenarios completed`));
 
   for (const tab of ["party", "achievements", "scenarios", "setup", "retirements", "notes"]) {
-    await owner.click(`[data-tab="${tab}"]`);
+    await go(owner, tab);
     const w = await owner.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.ok(w[0] <= w[1], `${tab} is wider than the phone: ${w}`);
     if (SHOTS) await owner.screenshot({ path: `${SHOTS}/${tab}.png`, fullPage: true });
@@ -93,39 +100,82 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   const player = await open(); await signIn(player, "pat@example.com", "Pat Player");
   await until(player, "#gateMsg", /isn't on the invite list/);
   if (SHOTS) await player.screenshot({ path: `${SHOTS}/gate.png` });
-  await owner.click('[data-tab="party"]'); await owner.fill("#inviteEmail", "Pat@Example.com"); await owner.click("#inviteForm button");
+  await go(owner, "party"); await owner.fill("#inviteEmail", "Pat@Example.com"); await owner.click("#inviteForm button");
   await player.locator("#app").waitFor(); // opens by itself
   await until(player, "#status", /scenarios completed/);
   assert.equal(await player.locator("#ownerPanel").isVisible(), false);
-  await player.click('[data-tab="notes"]'); assert.equal(await player.locator("#bkRestore").isVisible(), false);
+  await go(player, "notes"); assert.equal(await player.locator("#bkRestore").isVisible(), false);
 
-  await player.click('[data-tab="party"]'); await player.fill("#repReason", "Live test"); await player.click("#repUp");
+  await go(player, "party"); await player.fill("#repReason", "Live test"); await player.click("#repUp");
   await until(owner, "#logList li >> nth=0", /Live test[\s\S]*Pat Player/);
   assert.equal(await text(owner, "#repVal"), "+" + (totals("rep") + 1));
 
   // every kind of edit, as the player
-  await player.click('[data-tab="scenarios"]');
+  await go(player, "scenarios");
   const next = player.locator("#scenNow [data-done]").first(), num = await next.getAttribute("data-done");
   await next.click(); await until(player, "#toast", new RegExp(`Scenario ${num} completed`));
-  await player.click('[data-tab="achievements"]');
+  await go(player, "achievements");
   const add = player.locator("#bookList [data-book]").first(), earned = parseInt(await text(player, "#bookCount"));
   await add.click(); await until(player, "#bookCount", new RegExp(`^${earned + 1} of`));
-  await player.click('[data-tab="notes"]'); await player.fill("#noteTitle", "A note"); await player.click("#noteSave"); await until(player, "#noteList", /A note/);
-  await player.click('[data-tab="retirements"]'); await player.fill("#retName", "Robin"); await player.selectOption("#retClass", { index: 1 }); await player.click("#retSave"); await until(player, "#retList", /Robin/);
-  await player.click('[data-tab="setup"]'); await player.selectOption("#suScen", "1"); await player.click('#suPlayers [data-p="4"]'); await until(player, "#suOut", /4 players/);
+  await go(player, "notes"); await player.fill("#noteTitle", "A note"); await player.click("#noteSave"); await until(player, "#noteList", /A note/);
+  await go(player, "retirements"); await player.fill("#retName", "Robin"); await player.selectOption("#retClass", { index: 1 }); await player.click("#retSave"); await until(player, "#retList", /Robin/);
+  await go(player, "setup"); await player.selectOption("#suScen", "1"); await player.click('#suPlayers [data-p="4"]'); await until(player, "#suOut", /4 players/);
   assert.ok(await player.locator("#suOut img").count() > 0);
 
   // an exact restore puts everything back and keeps a copy of what was there
-  await owner.click('[data-tab="notes"]'); await owner.check("#bkWipe");
+  await go(owner, "notes"); await owner.check("#bkWipe");
   const dl = owner.waitForEvent("download");
   assert.match(await restore(owner, await Save.encode(save)), new RegExp(`all ${n} records match[\\s\\S]*before`));
   const kept = await Save.decode(await readFile(await (await dl).path(), "utf8"));
   assert.ok(Object.values(kept.collections.notes).some(x => x.title === "A note"));
-  await player.click('[data-tab="retirements"]'); await until(player, "#retCount", new RegExp(`^${Object.keys(save.collections.retirements).length} retired`));
+  await go(player, "retirements"); await until(player, "#retCount", new RegExp(`^${Object.keys(save.collections.retirements).length} retired`));
 
-  await owner.click('[data-tab="party"]');
+  await go(owner, "party");
   const rm = owner.locator('[data-rm="members/pat@example.com"]'); await rm.click(); await rm.click();
   await until(player, "#gateMsg", /isn't on the invite list/);
-  await owner.click("#signOut"); await until(owner, "#gateMsg", /Sign in to open/);
+  await owner.click("#menuButton"); await owner.click("#accountButton"); await owner.click("#signOut"); await until(owner, "#gateMsg", /Sign in to open/);
   assert.deepEqual([...owner.errors, ...player.errors], []);
+});
+
+test("navigation: drawer, bottom bar, page addresses, account menu and desktop sidebar", async () => {
+  const p = await open("?emulator#setup"); await p.locator("#signIn").waitFor();
+  for (const id of ["#sidebar", "#bottomBar"]) assert.equal(await p.locator(id).isVisible(), false); // nothing to navigate until signed in
+  await signIn(p, "owner@example.com", "Olive Owner"); await p.locator("#app").waitFor();
+  const shown = () => p.locator("section:visible").evaluateAll(l => l.map(s => s.id).join());
+  const width = async () => { const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(w[0] <= w[1], `too wide: ${w}`); };
+  assert.equal(await shown(), "tab-setup"); // a link opens its own page
+  await p.click('#bottomBar [href="#scenarios"]'); assert.equal(await shown(), "tab-scenarios");
+  assert.equal(await p.locator('#pages [aria-current="page"]').getAttribute("href"), "#scenarios");
+  await p.goBack(); await p.locator("#tab-setup").waitFor(); assert.equal(await shown(), "tab-setup");
+  await p.reload(); await p.locator("#tab-setup").waitFor();
+
+  const sidebar = p.locator("#sidebar"), menu = p.locator("#menuButton");
+  assert.equal(await sidebar.isVisible(), false);
+  assert.ok((await menu.boundingBox()).x < 20, "the menu button is on the left");
+  await menu.click(); await sidebar.waitFor();
+  assert.equal(await p.locator("#main").evaluate(e => e.inert), true);
+  await p.click("#accountButton");
+  assert.equal(await text(p, "#accountName"), "Olive Owner"); assert.equal(await text(p, "#accountEmail"), "owner@example.com");
+  assert.equal(await text(p, "#accountInitial"), "O");
+  await p.waitForTimeout(300); if (SHOTS) await p.screenshot({ path: `${SHOTS}/drawer.png` });
+  await p.keyboard.press("Escape"); assert.equal(await p.locator("#accountMenu").isVisible(), false); assert.equal(await sidebar.isVisible(), true);
+  await p.keyboard.press("Escape"); await sidebar.waitFor({ state: "hidden" });
+  assert.equal(await p.evaluate(() => document.activeElement.id), "menuButton");
+  await menu.click(); await p.locator("#scrim").click({ position: { x: 370, y: 300 } }); await sidebar.waitFor({ state: "hidden" });
+  await menu.click(); await p.click('#pages [href="#setup"]'); await sidebar.waitFor({ state: "hidden" }); // the page that's already open
+
+  // a wider window while the drawer is open leaves a normal, usable desktop page
+  await menu.click(); await p.setViewportSize({ width: 1280, height: 800 });
+  await p.locator("#bottomBar").waitFor({ state: "hidden" }); assert.equal(await sidebar.isVisible(), true);
+  assert.equal(await p.locator("#main").evaluate(e => e.inert), false);
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    await p.click('#pages [href="#party"]'); assert.equal(await shown(), "tab-party"); await width();
+    const side = await sidebar.boundingBox(), main = await p.locator("#main").boundingBox();
+    assert.ok(main.x >= side.x + side.width, "the sidebar covers the page");
+    if (SHOTS) await p.screenshot({ path: `${SHOTS}/desktop-${colorScheme}.png` });
+  }
+  for (const w of [900, 899, 320]) { await p.setViewportSize({ width: w, height: 700 }); await width(); }
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
 });
