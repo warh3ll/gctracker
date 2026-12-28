@@ -117,7 +117,7 @@ ul.list li:first-child{border-top:0}
 .note{align-items:flex-start!important}
 .pin{color:var(--brass);font-weight:800}
 .banner{background:var(--brass-soft);border-radius:8px;padding:10px 14px;font-size:14px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bar,0px) + 16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:calc(100% - 32px);z-index:9}
+.toast{position:fixed;pointer-events:none;left:50%;transform:translateX(-50%);bottom:calc(var(--bar,0px) + 16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:calc(100% - 32px);z-index:9}
 .grp{display:block!important;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:14px 0 4px!important;border-top:0!important}
 .grp:first-child{padding-top:2px!important}
 .got{font-size:13px;font-weight:800;color:var(--good);white-space:nowrap}
@@ -147,3 +147,5 @@ ul.list li.scn{align-items:flex-start}
 input[type=file]{width:100%;max-width:100%}
 label.row.sub{flex-wrap:nowrap}
 .panel>.row{min-width:0}
+.wrapany{overflow-wrap:anywhere}
+.delta .ic{display:block;color:var(--brass)}
