@@ -1,14 +1,16 @@
 // Personal quests on a character's page.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { goalOf, findGoals, progress, setGoal } from "../js/goals.js";
+import { goalOf, findGoals, numbers, progress, setGoal } from "../js/goals.js";
 import * as Save from "../js/savecode.js";
 import { classFile, save } from "./fixtures.js";
 
 const [waters, riches] = classFile.quests, haves = p => p.rows.map(r => r.have);
-test("quests are found by part of the name or the card number, never listed", () => {
+test("quests are found from the first character, by part of the name or the card number", () => {
   const ids = q => findGoals(classFile.quests, q).map(x => x.id);
-  assert.deepEqual([ids(""), ids("t"), ids("WATERS"), ids("of rich"), ids("702"), ids("#0702"), ids("70"), ids("nothing")], [[], [], [701], [702], [702], [702], [], []]);
+  assert.deepEqual([ids(""), ids(" "), ids("t"), ids("w"), ids("a"), ids("WATERS"), ids("ater"), ids("of rich"), ids("nothing")], [[], [], [702, 701], [701], [], [701], [701], [702], []]);
+  assert.deepEqual([ids("7"), ids("70"), ids("2"), ids("702"), ids("#0702"), ids("35")], [[701, 702], [701, 702], [702], [702], [702], []]);
+  assert.equal(numbers(classFile.quests), "701 to 702");
 });
 test("characters from before the quests have none, and odd values can't break the counts", () => {
   assert.equal(goalOf({ quest: "Typed" }, classFile.quests), null); assert.equal(goalOf({ goal: 999 }, classFile.quests), null); assert.equal(goalOf({ goal: 701 }, undefined), null);

@@ -473,10 +473,11 @@ function renderGoal(c){
     if (focus){ const el = $("goalCard").querySelector(`[data-goal="${focus}"]`); if (el) el.focus({preventScroll:true}); }
   }
   if (!pick) return;
+  $("goalSearch").placeholder = `Search by name or card number (${Goals.numbers(quests())})`;
   const q = $("goalSearch").value, found = Goals.findGoals(quests(), q);
   $("goalFound").innerHTML = found.map(x=>{ const other = S.chars.find(o=>o.id!==c.id && o.goal===x.id);
     return `<li><span class="num">${x.id}</span><span class="grow1"><div>${esc(x.name)}</div>${other ? `<div class="meta">${esc(other.name||"Unnamed")} ${other.status==="retired"?"had":"has"} this one</div>` : ""}</span><button class="b w" type="button" data-goalset="${x.id}">Choose</button></li>`; }).join("")
-    || (q.trim().length>1 ? `<li class="empty">No quest matches. Try one word of the name, or the number on the card.</li>` : "");
+    || (q.trim() ? `<li class="empty">No quest matches. The cards are numbered ${Goals.numbers(quests())}. You can also type part of the name.</li>` : "");
 }
 $("goalSearch").addEventListener("input", () => { const c = sheetChar(); if (c) renderGoal(c); });
 function pickGoal(on){ S.goalPicking = on; $("goalSearch").value = ""; const c = sheetChar(); if (c) renderGoal(c); if (on) $("goalSearch").focus(); }
