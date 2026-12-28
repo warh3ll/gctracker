@@ -6,7 +6,7 @@ import { readClassFile } from "../js/perks.js";
 import { classFile } from "./fixtures.js";
 
 const w = writer({
-  data: { custom: { t: { 1: "Gain %game.condition.stun%,<br>then %game.action.move.valueSign:2%.", 2: "First half", 3: "of a sentence.", box: "Chant", twice: "%game.card.recover% Recover one %game.items.slots.small% item.", wip: "%character.abilities.wip%" } }, summon: { "test-rat": "Test Rat" } },
+  data: { custom: { t: { 1: "Gain %game.condition.stun%,<br>then %game.action.move.valueSign:2%.", 2: "First half", 3: "of a sentence.", box: "Chant", twice: "%game.card.recover% Recover one %game.items.slots.small% item.", wip: "%character.abilities.wip%" } }, summon: { "test-rat": "Test Rat" }, personalQuest: { gh: { 701: { "": "Test Quest", 1: "%game.items.slots.head% items", 2: "Test rats killed" } } } },
   app: { game: { specialTarget: { enemiesRange: "Target all enemies within Range {0}", self: "Self" } } }
 });
 const top = (...actions) => w.card({ actions, bottomActions: [] }).top, lines = s => s.lines.map(l => "-".repeat(l.d) + (l.t ?? l.hex));
@@ -35,6 +35,10 @@ test("labels, targets, areas, groups, uses and summons are written out", () => {
   assert.deepEqual(lines(top({ type: "summon", value: "summonData", valueObject: { name: "test-rat", health: "4", attack: "2", movement: "3", count: 1, action: { type: "pierce", value: 1 } } })), ["Summon Test Rat", "-Hit points 4 · Move 3 · Attack 2", "-Pierce 1"]);
   assert.deepEqual(w.item({ actions: [{ type: "custom", value: "%data.custom.t.1%" }], spent: true, minusOne: 2 }).tags, ["Adds 2 −1 cards to your attack modifier deck", "Spent after use"]);
 });
+test("personal quests keep their order, counts and what the tracker can count itself", () => {
+  const q = w.quest({ cardId: "701", requirements: [{ name: "%data.personalQuest.gh.701.1%", counter: 2, autotrack: "itemType:head" }, { name: "%data.personalQuest.gh.701.2%", counter: 5, autotrack: "kill:test-rat", requires: [1] }, { name: "x", counter: 90, autotrack: "gold" }], unlockCharacter: "checker" });
+  assert.deepEqual(q, { id: 701, name: "Test Quest", box: "checker", goals: [{ text: "Head items", count: 2, from: "slots:head" }, { text: "Test rats killed", count: 5, after: [1] }, { text: "Gold owned", count: 90, from: "gold" }] });
+});
 test("missing texts are admitted, and anything unknown stops the build", () => {
   for (const value of ["%data.custom.t.404%", "%data.custom.t.wip%"]) assert.deepEqual(lines(top({ type: "custom", value })), [GAP]);
   assert.throws(() => top({ type: "teapot", value: 1 }), /unknown action/);
@@ -49,4 +53,7 @@ test("the page takes files with and without texts, and refuses broken ones", () 
   assert.throws(copy(c => { c.text.top.lines[2].hex = '0,1,a"onload'; }), /bad text/);
   assert.throws(copy(c => { c.text.top.lines[0].d = "1px;x"; }), /bad text/);
   assert.throws(copy((c, i) => { i.text.tags = [{}]; }), /bad text on item 1/);
+  const quest = change => () => { const f = structuredClone(classFile); change(f.quests[0]); return readClassFile(f); };
+  { const f = structuredClone(classFile); delete f.quests; readClassFile(f); } // files from before the quests
+  for (const bad of [q => { q.box = '"x'; }, q => { q.goals = []; }, q => { q.goals[0].count = "2"; }, q => { q.goals[0].after = [1]; }, q => { q.goals[0].from = "teapot"; }, q => { q.envelope = "<b>"; }]) assert.throws(quest(bad), /bad quest 701/);
 });

@@ -4,12 +4,13 @@ import { updates, KINDS } from "./feed.js";
 import * as Char from "./character.js";
 import * as Perks from "./perks.js";
 import * as Gear from "./gear.js";
+import * as Goals from "./goals.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const PROS = [0,4,9,15,22,30,39,50,64]; // checks needed for levels 1..9
-const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false };
+const S = { info:null, ach:[], progList:[], prog:{}, res:{}, sf:"all", notes:[], ret:[], tr:[], retEditing:null, ledger:[], me:null, confirm:null, showAllLog:false, editing:null, loaded:new Set(), owner:false, members:[], book:undefined, chars:[], charsOff:false, charEditing:null, sheetId:null, retChar:null, invites:[], invitesOff:false, needName:false, goalPicking:false };
 const names = {}; // author id -> name
 let db = null, store = null;
 
@@ -270,7 +271,7 @@ document.addEventListener("click", e => {
     // Retiring goes through the usual form. The character leaves the party when that's saved.
     resetRetForm(); S.retChar = c.id;
     $("retName").value = c.name||""; $("retClass").value = c.cls||""; $("retPlayer").value = playerOf(c); $("retLevel").value = c.level||"";
-    $("retPerks").value = Char.sheet(c).perks.total; $("retQuest").value = (c.quest||"").slice(0,100);
+    $("retPerks").value = Char.sheet(c).perks.total; const goal = goalState(c); $("retQuest").value = (goal ? goal.quest.name : c.quest||"").slice(0,100); $("retDone").checked = !!goal && goal.done;
     $("retFormTitle").textContent = "Retire "+(c.name||"character"); $("retCancel").hidden = false; location.hash = "retirements";
   }
 });
@@ -338,7 +339,7 @@ for (const el of sheetTexts){
 }
 function renderSheet(prosLevel = levelOf(totals().pros)){
   const id = charHash();
-  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("itemSlot").value = ""; S.sheetId = id; }
+  if (id !== S.sheetId){ sheetTexts.forEach(saveSheetText); sheetTexts.forEach(el => { delete el.dataset.dirty; el.dataset.char = id || ""; el.value = (sheetById(id)||{})[el.dataset.field] || ""; }); $("xpBy").value = $("goldBy").value = $("itemSearch").value = $("itemSlot").value = $("goalSearch").value = ""; S.goalPicking = false; S.sheetId = id; }
   if (!id) return;
   const c = sheetChar();
   $("sheet").hidden = !c; $("sheetNone").hidden = !!c;
@@ -361,7 +362,7 @@ function renderSheet(prosLevel = levelOf(totals().pros)){
   $("checkDown").disabled = s.checks<=0; $("checkUp").disabled = s.checks>=Char.MAX_CHECKS;
   $("perkTotal").textContent = s.perks.total; $("extraVal").textContent = s.extra; $("extraDown").disabled = s.extra<=0;
   $("perkFrom").textContent = `${s.perks.level} from levels · ${s.perks.goals} from battle goals · ${s.perks.extra} from retirements`;
-  renderPerks(c, s); renderSkills(c, s); renderItems(c);
+  renderPerks(c, s); renderSkills(c, s); renderItems(c); renderGoal(c);
   for (const el of sheetTexts) if (!el.dataset.dirty && document.activeElement!==el) el.value = c[el.dataset.field] || "";
 }
 function renderPerks(c, s){
@@ -444,6 +445,47 @@ $("sheet").addEventListener("click", e => {
   const add = e.target.closest("[data-itemadd]"), rm = e.target.closest("[data-itemrm]"), c = (add||rm) && sheetChar(); if (!c) return;
   const id = parseInt(add ? add.dataset.itemadd : rm.dataset.itemrm, 10), rest = Gear.itemsOf(c).filter(x=>x!==id);
   saveChar(c.id, {items: add ? [...rest, id] : rest});
+});
+// ---------- personal quest ----------
+const quests = () => CLASS_FILE && CLASS_FILE.quests || [];
+// Gold, items and donations are read from what's already recorded. Everything else is counted by hand.
+function goalState(c){
+  const quest = Goals.goalOf(c, quests()); if (!quest) return null;
+  const slots = {}, byId = new Map((CLASS_FILE.items||[]).map(i=>[i.id,i]));
+  for (const id of Gear.itemsOf(c)){ const i = byId.get(id); if (i) slots[i.slot] = (slots[i.slot]||0)+1; }
+  return { quest, ...Goals.progress(c, quest, { gold:Char.sheet(c).gold, donated:Math.max(0, donated(c.id)), slots }) };
+}
+const GOAL_FROM = { gold:"Counted from the gold above", slots:"Counted from the items above", donated:"Counts donations recorded for this character. Add older ones here." };
+function renderGoal(c){
+  $("sheetQuest").placeholder = quests().length ? "Notes on the quest" : "Name and progress";
+  const g = goalState(c), pick = quests().length>0 && (!g || S.goalPicking), focus = document.activeElement && document.activeElement.dataset.goal;
+  $("goalDone").hidden = !g || !g.done; $("goalCard").hidden = !g; $("goalPick").hidden = !pick; $("goalPickEnd").hidden = !g;
+  if (g){
+    const box = CLASS_FILE.classes.find(x=>x.id===g.quest.box && x.icon);
+    $("goalCard").innerHTML = `<div class="spread"><span class="goalname">${esc(g.quest.name)}</span>${S.goalPicking ? "" : `<button class="x w" type="button" id="goalChange">Change</button>`}</div>
+      <ul class="list">${g.rows.map((r,i)=>`<li><span class="grow1"><div>${esc(r.text)}</div><div class="meta">${r.done ? `<span class="got">✓ ${r.count} of ${r.count}</span>` : `${r.have} of ${r.count}`}${r.waits ? " · after the one above" : GOAL_FROM[r.from] ? " · "+GOAL_FROM[r.from] : ""}</div></span>${r.byHand ? `<span class="row w" style="flex-wrap:nowrap">
+        <button class="b step" type="button" data-goal="${i}-" aria-label="${r.step} less: ${esc(r.text)}" ${r.mark<=0?"disabled":""}>−${r.step}</button><button class="b step" type="button" data-goal="${i}+" aria-label="${r.step} more: ${esc(r.text)}" ${r.done||r.waits?"disabled":""}>+${r.step}</button></span>` : ""}</li>`).join("")}</ul>
+      ${box ? `<div class="goalreward meta"><span>Opens the box with this symbol</span><span class="badge" role="img" aria-label="Class symbol"><i class="ci-${box.id}"></i></span></div>` : g.quest.envelope ? `<div class="meta">Opens envelope ${g.quest.envelope}</div>` : ""}
+      ${g.done && c.status!=="retired" ? `<p style="margin:0"><b>This quest is fulfilled.</b> ${esc(c.name||"The character")} retires on the next visit to Gloomhaven.</p>` : ""}`;
+    if (focus){ const el = $("goalCard").querySelector(`[data-goal="${focus}"]`); if (el) el.focus({preventScroll:true}); }
+  }
+  if (!pick) return;
+  const q = $("goalSearch").value, found = Goals.findGoals(quests(), q);
+  $("goalFound").innerHTML = found.map(x=>{ const other = S.chars.find(o=>o.id!==c.id && o.goal===x.id);
+    return `<li><span class="num">${x.id}</span><span class="grow1"><div>${esc(x.name)}</div>${other ? `<div class="meta">${esc(other.name||"Unnamed")} ${other.status==="retired"?"had":"has"} this one</div>` : ""}</span><button class="b w" type="button" data-goalset="${x.id}">Choose</button></li>`; }).join("")
+    || (q.trim().length>1 ? `<li class="empty">No quest matches. Try one word of the name, or the number on the card.</li>` : "");
+}
+$("goalSearch").addEventListener("input", () => { const c = sheetChar(); if (c) renderGoal(c); });
+function pickGoal(on){ S.goalPicking = on; $("goalSearch").value = ""; const c = sheetChar(); if (c) renderGoal(c); if (on) $("goalSearch").focus(); }
+$("goalKeep").onclick = () => pickGoal(false);
+const setQuest = goal => { const c = sheetChar(); if (c) saveChar(c.id, {goal}).then(ok => { if (ok) pickGoal(false); }); };
+$("goalNone").onclick = () => setQuest(null);
+$("goalFound").addEventListener("click", e => { const b = e.target.closest("[data-goalset]"); if (b) setQuest(parseInt(b.dataset.goalset,10)); });
+$("goalCard").addEventListener("click", e => {
+  if (e.target.closest("#goalChange")){ pickGoal(true); return; }
+  const b = e.target.closest("[data-goal]"), c = b && sheetChar(), quest = c && Goals.goalOf(c, quests()); if (!quest) return;
+  // One field per quest, so a count never touches another quest's counts.
+  saveChar(c.id, {["goalMarks."+quest.id]: Goals.setGoal(c, quest, parseInt(b.dataset.goal,10), b.dataset.goal.endsWith("+") ? 1 : -1)});
 });
 const amount = el => { const n = parseInt(el.value,10); if (n>0) return n; toast("Type an amount first."); el.focus(); return 0; };
 function changeBy(el, sign, fields){
@@ -997,7 +1039,7 @@ function renderOwner(){
   $("bookState").textContent = missing ? "Not loaded yet. Choose the book data file."
     : S.book ? `Loaded: ${SCEN.length} scenarios, ${Object.keys(ICONS).length} pictures. Choose a file to replace it.` : "Checking…";
   const unmatched = CLASS_FILE ? CLASSES.filter(n=>!findClass(n)) : [];
-  $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons, perks, skills and items."
+  $("classState").textContent = !CLASS_FILE ? "Not loaded yet. It adds class icons, perks, skills, items and personal quests."
     : `Loaded: ${CLASS_FILE.classes.length} classes.${unmatched.length ? ` No match for these names in the book data: ${unmatched.join(", ")}.` : ""} Choose a file to replace it.`;
   $("memberList").innerHTML = [...S.members].sort((a,b)=>a.id.localeCompare(b.id)).map(m=>
     `<li><span class="grow1"><div style="overflow-wrap:anywhere">${esc(m.id)}</div><div class="meta">${m.role==="owner"?"Owner":"Player"}</div></span>${m.role==="owner"?"":rmBtn("members/"+m.id)}</li>`).join("");

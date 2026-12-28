@@ -335,11 +335,24 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   for (const w of [320, 390, 900, 1280]) { await p.setViewportSize({ width: w, height: 844 }); const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= w, `sheet is ${sw} wide at ${w}`); }
   await p.setViewportSize({ width: 390, height: 844 });
   await p.reload(); await until(p, "#sheetHead", /Fern/); assert.equal(p.url(), url); await until(p, "#skillLeft", /All chosen/); await until(p, "#itemList", /Test Boots/); await p.click("#itemList [data-read]"); await until(p, "#itemList .cardtext", /Test your step\.\s*Spent after use/); await p.click("#itemList [data-read]"); await p.waitForFunction(() => !document.querySelector("#itemList .cardtext")); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); await until(p, "#perkMarked", /1 left/);
+  // Personal quest: only matching names show, some requirements count themselves, and what was typed before stays.
+  assert.equal(await p.locator("#goalCard").isVisible(), false); await p.fill("#goalSearch", "t"); assert.equal(await p.locator("#goalFound li").count(), 0);
+  await p.fill("#goalSearch", "waters"); await until(p, "#goalFound", /^\s*701\s*Test the <b> Waters\s*Choose\s*$/); await p.click("[data-goalset]"); await until(p, "#goalCard", /Test the <b> Waters[\s\S]*Test puddles crossed\s*0 of 2[\s\S]*Test lake crossed\s*0 of 1 · after the one above/);
+  assert.equal(await p.locator("#goalPick").isVisible(), false); assert.equal(await p.inputValue("#sheetQuest"), "Find <b>it</b>"); assert.equal(await p.locator('[data-goal="1+"]').isDisabled(), true); assert.equal(await p.locator("#goalCard .goalreward .ci-checker").count(), 1);
+  await p.click('[data-goal="0+"]'); await until(p, "#goalCard", /puddles crossed\s*1 of 2/); assert.equal(await p.evaluate(() => document.activeElement.dataset.goal), "0+");
+  await p.click('[data-goal="0+"]'); await until(p, "#goalCard", /puddles crossed\s*✓ 2 of 2/); assert.equal(await p.locator("#goalDone").isVisible(), false);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await p.emulateMedia({ colorScheme }); for (const [size, width] of [["phone", 390], ["desktop", 1280]]) { await p.setViewportSize({ width, height: 844 }); await p.evaluate(() => document.getElementById("goalCard").parentElement.scrollIntoView({ block: "center" })); await p.waitForTimeout(100); await p.screenshot({ path: `${SHOTS}/goal-${size}-${colorScheme}.png` }); } }
+  await p.setViewportSize({ width: 390, height: 844 });
+  // Another quest: its own counts, and the first one's are kept.
+  await p.click("#goalChange"); await p.fill("#goalSearch", "702"); await p.click("[data-goalset]"); await until(p, "#goalCard", /Gold owned\s*25 of 30[\s\S]*Test gifts\s*0 of 40[\s\S]*Leg items\s*✓ 1 of 1[\s\S]*Opens envelope Q/); assert.equal(await p.locator('[data-goal^="0"], [data-goal^="2"]').count(), 0);
+  await p.click('[data-goal="1+"]'); await until(p, "#goalCard", /Test gifts\s*10 of 40/); assert.equal(await text(p, "#charGold"), "25"); // counting never touches the character's gold
+  await p.click("#goalChange"); await p.click("#goalNone"); await p.locator("#goalCard").waitFor({ state: "hidden" }); await p.fill("#goalSearch", "Waters"); await p.click("[data-goalset]"); await until(p, "#goalCard", /puddles crossed\s*✓ 2 of 2/);
+  await p.click('[data-goal="1+"]'); await until(p, "#goalCard", /This quest is fulfilled/); assert.equal(await p.locator("#goalDone").isVisible(), true); await p.reload(); await until(p, "#goalCard", /This quest is fulfilled/);
   await p.goto(p.url().replace(/#.*/, "#party")); await p.locator("#charList .badge i").first().waitFor(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/party-icons.png` }); await p.goBack(); await until(p, "#sheetHead", /Fern/);
   await p.click("#sheetHead [data-cedit]"); await p.locator("#charSave").waitFor(); assert.equal(await p.inputValue("#charName"), "Fern"); await p.click("#charCancel");
   await go(p, "log"); await until(p, "#logList li", /Fern reached level 2[\s\S]*Olive Owner/);
   await go(p, "party"); await p.locator("#charList li").filter({ hasText: "Fern" }).locator("[data-cret]").click();
-  assert.deepEqual([await p.inputValue("#retPerks"), await p.inputValue("#retQuest")], ["3", "Find <b>it</b>"]);
+  assert.deepEqual([await p.inputValue("#retPerks"), await p.inputValue("#retQuest")], ["3", "Test the <b> Waters"]); assert.equal(await p.isChecked("#retDone"), true);
   await p.evaluate(() => { location.hash = "character/gone"; }); await until(p, "#sheetNoneText", /isn't in the tracker/);
   assert.deepEqual(p.errors, []); await p.context().close();
 });

@@ -31,13 +31,14 @@ The free plan has no automatic backups, so make a save code after each session (
 | `js/perks.js` | Class icons and perk lists, read from the private class data file |
 | `js/gear.js` | Skills (ability cards) and items on a character's page |
 | `tools/class-data.mjs`, `tools/card-text.mjs` | Build the private class data file, with the card texts written out in words |
+| `js/goals.js` | Personal quests: finding them and counting their requirements |
 | `js/feed.js` | The list of updates shown on Home and in the log |
 | `js/savecode.js` | Reading, writing and checking save codes |
 | `firestore.rules` | Who can read and change what. Publish it again in the console whenever it changes |
 
 ## Class data
 
-Class icons, perks, ability cards and items aren't in this repository. `node tools/class-data.mjs <folder>` builds a private file from the open-source [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) project. The folder has to be outside this repository. The campaign owner loads the file on the Data page. A file built before the card texts were added still works, but the character pages can't show what the cards say.
+Class icons, perks, ability cards, items and personal quests aren't in this repository. `node tools/class-data.mjs <folder>` builds a private file from the open-source [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) project. The folder has to be outside this repository. The campaign owner loads the file on the Data page. A file built before the card texts were added still works, but the character pages can't show what the cards say. The same goes for files from before the personal quests: players can still type theirs in.
 
 ## Tests
 

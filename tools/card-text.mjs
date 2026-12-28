@@ -29,6 +29,7 @@ export function writer(labels) {
     }
     if (p[1] === "condition") return cap(p[2]);
     if (p[1] === "element") return p[2] === "consume" || arg === "minus" ? "Consume " + element(p[2] === "consume" ? p[3] : p[2]) : element(p[2]);
+    if (p[1] === "checkmark") return "checkmarks";
     if (p[1] === "damage") return arg ? arg + " damage" : "damage";
     if (p[1] === "attackmodifier" && MODIFIER[last]) return MODIFIER[last];
     if (p[1] === "items" && SLOT[last]) return SLOT[last];
@@ -122,7 +123,14 @@ export function writer(labels) {
     if (slots.length) { const xp = slots.flatMap((x, i) => x ? [`${x} experience on use ${i + 1}`] : []); tags.push(slots.length + (slots.length > 1 ? " uses" : " use") + (xp.length ? ` (${xp.join(", ")})` : "")); }
     return { lines, tags: [...new Set(tags)], ...((loss || lost) && { lost: loss ? 2 : 1 }) };
   }
+  // Requirements the tracker can count from what it already holds get a "from".
+  const FROM = { gold: ["gold", "Gold owned"], donatedGold: ["donated"], exhaustedSelf: [undefined, "Times exhausted"] };
   return {
+    quest: q => ({ id: Number(q.cardId), name: text(find(labels.data, ["personalQuest", "gh", q.cardId])), ...(q.unlockCharacter && { box: q.unlockCharacter }), ...(q.openEnvelope && { envelope: q.openEnvelope }),
+      goals: q.requirements.map(r => {
+        const [kind, arg] = (r.autotrack || "").split(":"), [from, own] = kind === "itemType" ? ["slots:" + arg] : FROM[kind] || [];
+        return { text: own || cap(text(r.name)), count: r.counter, ...(from && { from }), ...(r.requires?.length && { after: r.requires }) };
+      }) }),
     card: a => ({ top: side(a.actions, a.lost, a.loss), bottom: side(a.bottomActions, a.bottomLost, a.bottomLoss) }),
     item: i => {
       const s = side(i.actions, false, false);
