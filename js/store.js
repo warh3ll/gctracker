@@ -26,7 +26,7 @@ export async function openStore() {
         set: data => F.setDoc(ref, data),
         update: data => F.updateDoc(ref, data),
         delete: () => F.deleteDoc(ref),
-        onSnapshot: (cb, fail) => listen(ref, s => cb({ exists: s.exists(), data: () => s.data() }), fail)
+        onSnapshot: (cb, fail) => listen(ref, s => cb({ exists: s.exists(), data: () => s.data(), pending: s.metadata.hasPendingWrites }), fail)
       };
     },
     newId: name => F.doc(F.collection(fs, name)).id,
@@ -51,6 +51,10 @@ export async function openStore() {
     onUser: cb => A.onAuthStateChanged(auth, cb),
     // A pop-up, because the redirect flow needs extra hosting set-up outside Firebase Hosting.
     signIn: () => A.signInWithPopup(auth, provider),
+    // Sign-in by email: Firebase sends a link that leads back to backTo, and the address is typed again if it's opened on another device.
+    sendMail: (email, backTo) => A.sendSignInLinkToEmail(auth, email, { url: backTo, handleCodeInApp: true }),
+    isMailLink: href => A.isSignInWithEmailLink(auth, href),
+    finishMail: (email, href) => A.signInWithEmailLink(auth, email, href),
     signOut: () => A.signOut(auth)
   };
 }

@@ -32,6 +32,18 @@ service cloud.firestore {
         && address == address.lower() && address.matches('[^@ ]+@[^@ ]+')
         && request.resource.data.keys().hasOnly(['role', 'at']) && request.resource.data.role == 'player';
       allow delete: if isOwner() && address != email();
+      // Joining with the invite link: people can only add themselves, only as a player, and only while the link is on.
+      allow create: if signedIn() && address == email()
+        && request.resource.data.keys().hasOnly(['role', 'at', 'invite']) && request.resource.data.role == 'player'
+        && request.resource.data.at is int
+        && request.resource.data.invite is string && request.resource.data.invite.matches('[A-Za-z0-9]{20,40}')
+        && exists(/databases/$(database)/documents/invites/$(request.resource.data.invite));
+    }
+
+    // The id is the secret part of the invite link. Deleting the record turns the link off.
+    match /invites/{code} {
+      allow read, delete: if isOwner();
+      allow create: if isOwner() && code.matches('[A-Za-z0-9]{20,40}') && request.resource.data.keys().hasOnly(['at']);
     }
 
     match /people/{uid} {

@@ -65,7 +65,11 @@
 
 <div id="gate" class="panel" hidden>
   <p id="gateMsg" style="margin:0"></p>
-  <div class="row"><button class="b primary" id="signIn" type="button" hidden>Sign in with Google</button><button class="b" id="gateOut" type="button" hidden>Use another account</button></div>
+  <div class="row"><button class="b primary" id="signIn" type="button" hidden>Sign in with Google</button><button class="b" id="gateOut" type="button" hidden>Use another account</button><button class="x" id="mailShow" type="button" hidden>Use an email address instead</button></div>
+  <form class="split1" id="mailForm" style="gap:10px" hidden>
+    <label class="sub" for="mailAddress" id="mailLabel"></label>
+    <div class="row"><input class="grow" id="mailAddress" type="email" autocomplete="email" maxlength="200" placeholder="Your email address" required><button class="b primary" type="submit" id="mailSend"></button></div>
+  </form>
 </div>
 
 <div id="app" hidden>
@@ -75,6 +79,13 @@
 
 <!-- HOME -->
 <section id="tab-home">
+  <div class="panel w" id="welcome" hidden>
+    <h2 class="hello">Welcome to the party</h2>
+    <div class="split1" style="gap:6px" id="welcomeNameBox" hidden><label for="welcomeName">What should the party call you?</label><input id="welcomeName" maxlength="80" autocomplete="name" placeholder="Your name"></div>
+    <div><b>Which character do you play?</b><p class="sub" style="margin:0" id="welcomeNote"></p></div>
+    <ul class="list" id="welcomeList"></ul>
+    <div class="row"><button class="b" type="button" id="welcomeAdd">Add a new character</button><button class="x" type="button" id="welcomeSkip">Skip for now</button></div>
+  </div>
   <div class="panel" id="homeScenario"></div>
   <div class="tiles">
     <a class="panel tile" href="#party">
@@ -176,10 +187,17 @@
   <div class="panel" id="ownerPanel" hidden>
     <h3>Players</h3>
     <p class="sub" style="margin:0">Only you see this. Invited players can read and edit everything except this list, the book data and restoring.</p>
-    <form class="row" id="inviteForm">
-      <input class="grow" id="inviteEmail" type="email" placeholder="Player's Google address" aria-label="Player's Google address" maxlength="200" autocomplete="off" required>
-      <button class="b primary" type="submit">Invite</button>
-    </form>
+    <div class="split1" style="gap:10px" id="linkBox">
+      <div class="row" id="linkRow" hidden><input class="grow" id="linkText" readonly aria-label="Invite link"><button class="b primary" type="button" id="linkCopy">Copy</button><button class="b" type="button" id="linkShare" hidden>Share</button></div>
+      <p class="sub" style="margin:0" id="linkNote"></p>
+      <div class="row"><button class="b primary" type="button" id="linkMake" hidden>Create invite link</button><span id="linkOff"></span></div>
+    </div>
+    <details id="inviteByAddress"><summary class="sub">Invite one address instead</summary>
+      <form class="row" id="inviteForm" style="margin-top:10px">
+        <input class="grow" id="inviteEmail" type="email" placeholder="Player's email address" aria-label="Player's email address" maxlength="200" autocomplete="off" required>
+        <button class="b" type="submit">Invite</button>
+      </form>
+    </details>
     <ul class="list" id="memberList"></ul>
   </div>
 </section>

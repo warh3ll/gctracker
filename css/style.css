@@ -189,6 +189,10 @@ label.row.sub{flex-wrap:nowrap}
 .ticks label{display:flex;flex:1;align-items:center;gap:12px;min-width:0;cursor:pointer}
 .ticks input{flex:none}
 .itembox{max-height:46vh}
+/* invites and the first visit */
+.hello{margin:0;font:400 28px/1.1 var(--display);color:var(--ink)}
+#inviteByAddress summary{cursor:pointer}
+#linkText{font-size:14px;text-overflow:ellipsis}
 /* skill and item cards as text */
 .cardname{display:block}
 ul.list li:has(.cardtext){flex-wrap:wrap}

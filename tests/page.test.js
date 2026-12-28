@@ -105,7 +105,7 @@ test("owner loads the book, restores, invites; player edits live and is shut out
   const player = await open(); await signIn(player, "pat@example.com", "Pat Player");
   await until(player, "#gateMsg", /isn't on the invite list/);
   if (SHOTS) await player.screenshot({ path: `${SHOTS}/gate.png` });
-  await go(owner, "party"); await owner.fill("#inviteEmail", "Pat@Example.com"); await owner.click("#inviteForm button");
+  await go(owner, "party"); await owner.click("#inviteByAddress summary"); await owner.fill("#inviteEmail", "Pat@Example.com"); await owner.click("#inviteForm button");
   await player.locator("#app").waitFor(); // opens by itself
   await until(player, "#status", /scenarios completed/);
   assert.equal(await player.locator("#ownerPanel").isVisible(), false);
@@ -344,13 +344,53 @@ test("character page: experience, levels, gold, checkmarks, perks and text", asy
   assert.deepEqual(p.errors, []); await p.context().close();
 });
 
+test("invite link: players join by themselves, choose a character, and a removed player stays out", async () => {
+  const owner = await open(); await signIn(owner, "owner@example.com", "Olive Owner"); await go(owner, "party"); assert.equal(await owner.locator("#welcome").isVisible(), false);
+  const addChar = async (name, by) => { await owner.click("#charFormTitle"); await owner.fill("#charName", name); await owner.fill("#charPlayer", by); await owner.selectOption("#charClass", { index: 1 }).catch(() => {}); await owner.click("#charSave"); await until(owner, "#charList", new RegExp(name)); await owner.locator("#charSave").waitFor({ state: "hidden" }); };
+  await addChar("Ivy", "Lou <b>"); await addChar("Ash", "");
+  await owner.click("#linkMake"); await owner.locator("#linkRow").waitFor(); const link = await owner.inputValue("#linkText");
+  assert.match(link, /\?emulator=&join=[A-Za-z0-9]{24}$/); const path = link.slice(base.length);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await owner.emulateMedia({ colorScheme }); await owner.locator("#ownerPanel").scrollIntoViewIfNeeded(); await owner.evaluate(() => document.getElementById("ownerPanel").scrollIntoView()); await owner.screenshot({ path: `${SHOTS}/invite-phone-${colorScheme}.png` }); }
+
+  // With Google: the invite survives a reload, leaves the address once used, and Home asks which character they play.
+  const lou = await open(path); await until(lou, "#gateMsg", /You've been invited/); await lou.reload(); await until(lou, "#gateMsg", /You've been invited/);
+  await signIn(lou, "lou@example.com", "Lou Player"); await until(lou, "#welcome", /Ivy[\s\S]*played by Lou <b>[\s\S]*Ash/); assert.doesNotMatch(lou.url(), /join/);
+  assert.equal(await lou.locator("#welcomeNameBox").isVisible(), false);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await lou.emulateMedia({ colorScheme }); await lou.screenshot({ path: `${SHOTS}/welcome-phone-${colorScheme}.png` }); await lou.setViewportSize({ width: 1280, height: 900 }); await lou.screenshot({ path: `${SHOTS}/welcome-desktop-${colorScheme}.png` }); await lou.setViewportSize({ width: 390, height: 844 }); }
+  await lou.locator("#welcomeList li").filter({ hasText: "Ivy" }).locator("button").dblclick(); await until(lou, "#sheetHead", /Ivy/);
+  await until(owner, "#charList", /Ivy[\s\S]*played by Lou Player/); await go(lou, "home"); assert.equal(await lou.locator("#welcome").isVisible(), false);
+
+  // By email: the sent link brings the invite along, asks for the address on another device, and then for a name.
+  const kai = await open(path); await kai.click("#mailShow"); await kai.fill("#mailAddress", "kai@example.com"); if (SHOTS) await kai.screenshot({ path: `${SHOTS}/gate-mail.png` });
+  await kai.click("#mailSend"); await until(kai, "#gateMsg", /sent a sign-in link to kai@example.com/);
+  const mails = (await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-gctracker/oobCodes")).json()).oobCodes, sent = mails.filter(m => m.email === "kai@example.com").at(-1).oobLink;
+  const landing = new URL(new URL(sent).searchParams.get("continueUrl")); for (const k of ["mode", "oobCode", "apiKey", "lang"]) landing.searchParams.set(k, new URL(sent).searchParams.get(k) || "");
+  assert.equal(landing.origin + "/", base); assert.match(landing.search, /join=/);
+  const phone = await open(landing.href.slice(base.length)); await until(phone, "#mailLabel", /address the link was sent to/); assert.doesNotMatch(phone.url(), /oobCode/);
+  await phone.fill("#mailAddress", "wrong@example.com"); await phone.click("#mailSend"); await until(phone, "#gateMsg", /isn't the right email address/);
+  await phone.fill("#mailAddress", "kai@example.com"); await phone.click("#mailSend"); await until(phone, "#welcome", /What should the party call you\?[\s\S]*Ash/); assert.doesNotMatch(await text(phone, "#welcomeList"), /Ivy/); // already taken
+  await phone.click("#welcomeAdd"); await until(phone, "#toast", /Type your name first/); await phone.fill("#welcomeName", "Kai"); await phone.click("#welcomeAdd");
+  await phone.locator("#charName").waitFor(); assert.equal(await phone.locator("#charUser option:checked").innerText(), "Kai (you)"); assert.equal(await phone.locator("#accountName").textContent(), "Kai");
+  await phone.click("#charFormTitle"); await phone.click("#repUp"); await go(phone, "log"); await until(phone, "#logList li >> nth=0", /Kai/);
+  await phone.reload(); await phone.locator("#app").waitFor(); await go(phone, "home"); await until(phone, "#welcome", /Ash/); assert.equal(await phone.locator("#welcomeNameBox").isVisible(), false);
+  await phone.click("#welcomeSkip"); await phone.locator("#welcome").waitFor({ state: "hidden" }); await phone.reload(); await phone.locator("#homeFeed li").first().waitFor(); assert.equal(await phone.locator("#welcome").isVisible(), false);
+  // The same email link can't be used twice.
+  await kai.goto(landing.href); await until(kai, "#gateMsg", /expired or was already used/);
+
+  // Removing a player turns the link off, so it doesn't let them back in. Everyone else stays.
+  const rm = owner.locator('[data-rm="members/lou@example.com"]'); await rm.click(); await rm.click(); await until(lou, "#gateMsg", /isn't on the invite list/); await owner.locator("#linkMake").waitFor();
+  await lou.goto(link); await until(lou, "#gateMsg", /doesn't work any more/); await phone.locator("#app").waitFor(); assert.equal(await phone.locator("#gate").isVisible(), false);
+  await until(owner, "#charList", /Ivy[\s\S]*played by Lou Player/); // what they did stays
+  assert.deepEqual([...owner.errors, ...lou.errors, ...kai.errors, ...phone.errors], []);
+  for (const p of [owner, lou, kai, phone]) await p.context().close();
+});
 test("the page keeps working while the published rules don't know about characters", async () => {
   const url = "http://127.0.0.1:8080/emulator/v1/projects/demo-gctracker:securityRules", now = await readFile(join(ROOT, "firestore.rules"), "utf8");
   const publish = async content => assert.ok((await fetch(url, { method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content }] } }) })).ok);
-  await publish(now.replaceAll(", 'characters'", ""));
+  await publish(now.replaceAll(", 'characters'", "").replace("match /invites/{code}", "match /nothing/{code}"));
   try {
     const p = await open(); await signIn(p, "owner@example.com", "Olive Owner"); await go(p, "party");
-    await until(p, "#charList", /publish the new database rules/); assert.equal(await p.locator("#charBox").isVisible(), false);
+    await until(p, "#charList", /publish the new database rules/); await until(p, "#linkNote", /Publish the new database rules/); assert.equal(await p.locator("#linkMake").isVisible(), false); assert.equal(await p.locator("#charBox").isVisible(), false);
     await until(p, "#status", /scenarios completed/);
     await p.fill("#repReason", "Older rules"); await p.click("#repUp"); await go(p, "log"); await until(p, "#logList", /Older rules/);
     await go(p, "data"); await p.click("#bkMake"); await until(p, "#bkInfo", /records/);
