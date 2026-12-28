@@ -1,7 +1,8 @@
 import test, { before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails as no, assertSucceeds as yes } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, collection, writeBatch, setLogLevel } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, collection, writeBatch, increment, setLogLevel } from "firebase/firestore";
 
 setLogLevel("silent");
 let env;
@@ -71,6 +72,14 @@ test("any player can edit any character, whoever it's assigned to", async () => 
   await yes(updateDoc(doc(d, "characters/c"), { uid: "pat", editedBy: "pat" }));
   await no(setDoc(doc(as("s", "stranger@example.com"), "characters/c"), { name: "x" }));
   await yes(deleteDoc(doc(d, "characters/c")));
+});
+test("a player can donate for a character and undo it, in one step each", async () => {
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "characters/c"), { name: "Robin", gold: 25, by: "someone", editedBy: "someone" }); });
+  const d = as("pat", "pat@example.com"), gold = async () => (await getDoc(doc(d, "characters/c"))).data().gold;
+  let b = writeBatch(d); b.set(doc(d, "ledger/g"), { track: "gold", delta: 10, by: "pat", charId: "c", charGold: -10 }); b.update(doc(d, "characters/c"), { gold: increment(-10) }); await yes(b.commit());
+  assert.equal(await gold(), 15);
+  b = writeBatch(d); b.delete(doc(d, "ledger/g")); b.update(doc(d, "characters/c"), { gold: increment(10) }); await yes(b.commit());
+  assert.equal(await gold(), 25);
 });
 test("a removed player is shut out", async () => {
   await yes(deleteDoc(doc(as("o", "owner@example.com"), "members/pat@example.com")));
