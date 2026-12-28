@@ -478,7 +478,7 @@ function renderGoal(c){
 $("goalSearch").addEventListener("input", () => { const c = sheetChar(); if (c) renderGoal(c); });
 function pickGoal(on){ S.goalPicking = on; $("goalSearch").value = ""; const c = sheetChar(); if (c) renderGoal(c); if (on) $("goalSearch").focus(); }
 $("goalKeep").onclick = () => pickGoal(false);
-const setQuest = goal => { const c = sheetChar(); if (c) saveChar(c.id, {goal}).then(ok => { if (ok) pickGoal(false); }); };
+const setQuest = goal => { const c = sheetChar(); if (c){ pickGoal(false); saveChar(c.id, {goal}); } }; // the search is cleared at once, so it can't wipe what's typed next
 $("goalNone").onclick = () => setQuest(null);
 $("goalFound").addEventListener("click", e => { const b = e.target.closest("[data-goalset]"); if (b) setQuest(parseInt(b.dataset.goalset,10)); });
 $("goalCard").addEventListener("click", e => {
