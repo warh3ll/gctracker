@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Pirata+One&display=swap">
-<link rel="stylesheet" href="css/style.css?v=c016bb7fd2">
-<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=c016bb7fd2","./js/character.js":"./js/character.js?v=c016bb7fd2","./js/feed.js":"./js/feed.js?v=c016bb7fd2","./js/firebase-config.js":"./js/firebase-config.js?v=c016bb7fd2","./js/gear.js":"./js/gear.js?v=c016bb7fd2","./js/goals.js":"./js/goals.js?v=c016bb7fd2","./js/perks.js":"./js/perks.js?v=c016bb7fd2","./js/savecode.js":"./js/savecode.js?v=c016bb7fd2","./js/store.js":"./js/store.js?v=c016bb7fd2"}}</script>
-<script type="module" src="js/app.js?v=c016bb7fd2"></script>
+<link rel="stylesheet" href="css/style.css?v=5607961a5b">
+<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=5607961a5b","./js/character.js":"./js/character.js?v=5607961a5b","./js/feed.js":"./js/feed.js?v=5607961a5b","./js/firebase-config.js":"./js/firebase-config.js?v=5607961a5b","./js/gear.js":"./js/gear.js?v=5607961a5b","./js/goals.js":"./js/goals.js?v=5607961a5b","./js/perks.js":"./js/perks.js?v=5607961a5b","./js/savecode.js":"./js/savecode.js?v=5607961a5b","./js/store.js":"./js/store.js?v=5607961a5b"}}</script>
+<script type="module" src="js/app.js?v=5607961a5b"></script>
 </head>
 <body>
 <!-- Icons are drawn for this page; none come from the game. -->
@@ -259,7 +259,7 @@
       <div id="goalCard" class="split1" style="gap:8px" hidden></div>
       <div id="goalPick" class="split1" style="gap:6px" hidden>
         <input id="goalSearch" type="search" placeholder="Search by name or card number" aria-label="Find your personal quest" autocomplete="off">
-        <ul class="list" id="goalFound"></ul>
+        <div class="scrollbox itembox"><ul class="list" id="goalFound"></ul></div>
         <div class="row" id="goalPickEnd" hidden><button class="x" type="button" id="goalKeep">Cancel</button><button class="x" type="button" id="goalNone">No quest</button></div>
       </div>
       <input data-field="quest" id="sheetQuest" maxlength="200" autocomplete="off" aria-label="Notes on the personal quest" placeholder="Notes on the quest">

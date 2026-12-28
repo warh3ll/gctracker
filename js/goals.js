@@ -4,12 +4,15 @@ const plain = s => String(s || "").toLowerCase().replace(/[’']/g, "").replace(
 const whole = v => Math.max(0, Math.trunc(Number(v)) || 0);
 
 export const goalOf = (c, quests) => (quests || []).find(q => q.id === c.goal) || null;
-// Only names that match are shown, so nobody has to see the quests they didn't draw.
+// Matches from the first character: any part of a card number, or of a name. A single letter only matches the start of a word.
 export function findGoals(quests, query) {
   const q = plain(query), number = /^#?\s*0*(\d+)$/.exec(String(query || "").trim());
-  if (number) return quests.filter(x => x.id === +number[1]);
-  return q.length < 2 ? [] : quests.filter(x => plain(x.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  if (number) { const at = x => String(x.id).indexOf(number[1]); return quests.filter(x => at(x) >= 0).sort((a, b) => at(a) - at(b) || a.id - b.id); }
+  if (!q) return [];
+  const word = x => (" " + plain(x.name)).includes(" " + q); // names with a word that starts this way come first
+  return quests.filter(x => word(x) || q.length > 1 && plain(x.name).includes(q)).sort((a, b) => word(b) - word(a) || a.name.localeCompare(b.name));
 }
+export const numbers = quests => { const ids = quests.map(q => q.id); return `${Math.min(...ids)} to ${Math.max(...ids)}`; };
 // known = {gold, donated, slots: {slot: number of items}}: what the tracker already knows about the character.
 // Marks are kept per quest, so choosing the wrong one by mistake loses nothing.
 export function progress(c, quest, known = {}) {
