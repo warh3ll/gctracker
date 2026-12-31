@@ -19,17 +19,20 @@ export const itemsOf = c => [...new Set(ints(c.items))];
 // Copies in use. A retired character's items go back to the shop.
 export const inUse = (id, chars) => chars.filter(c => c.status !== "retired" && itemsOf(c).includes(id)).length;
 export const price = (item, reputation) => Math.max(0, item.cost + reputation);
-export const forSale = (items, prosperity) => items.filter(i => i.prosperity && i.prosperity <= prosperity);
-// What a character can choose from, in groups: [{level, items}] for what the city sells at its prosperity level, then [{found: true, items}] for
-// other items somebody in the party has or had. Anything else is a surprise: it only shows up ({other: true}) for its exact number or whole name.
-export function shop(items, query, slot, prosperity, chars) {
+// city = Gloomhaven's prosperity level, or for Jaws of the Lion the Set of completed scenarios. The shelf is the level or
+// the scenario that put the item in the shop, or 0 if it isn't sold.
+const shelf = (i, city) => (city instanceof Set ? city.has(i.after) && i.after : i.prosperity <= city && i.prosperity) || 0;
+export const forSale = (items, city) => items.filter(i => shelf(i, city));
+// What a character can choose from, in groups: [{level, items}] for what the city sells, by shelf, then [{found: true, items}] for
+// other items somebody in the party has or had, or got from a completed scenario. Anything else is a surprise: it only shows up ({other: true}) for its exact number or whole name.
+export function shop(items, query, slot, city, chars) {
   const q = plain(query), number = /^#?\s*0*(\d+)$/.exec(String(query || "").trim()), seen = new Set(chars.flatMap(itemsOf)), groups = new Map();
   for (const i of [...items].sort((a, b) => a.id - b.id)) {
-    const sold = !!i.prosperity && i.prosperity <= prosperity, known = sold || seen.has(i.id), exact = number ? i.id === +number[1] : !!q && plain(i.name) === q;
+    const sold = shelf(i, city), known = sold || seen.has(i.id) || city instanceof Set && (i.gives || []).some(n => city.has(n)), exact = number ? i.id === +number[1] : !!q && plain(i.name) === q;
     const match = number ? String(i.id).includes(number[1]) : plain(i.name).includes(q);
     if (!exact && !(known && match && (!slot || i.slot === slot))) continue;
-    const key = sold ? i.prosperity : known ? "found" : "other";
-    if (!groups.has(key)) groups.set(key, { ...(sold ? { level: i.prosperity } : { [key]: true }), items: [] });
+    const key = sold || (known ? "found" : "other");
+    if (!groups.has(key)) groups.set(key, { ...(sold ? { level: sold } : { [key]: true }), items: [] });
     groups.get(key).items.push(i);
   }
   const order = g => g.level || (g.found ? 98 : 99);

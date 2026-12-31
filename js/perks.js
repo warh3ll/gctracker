@@ -22,6 +22,7 @@ export function readClassFile(file) {
   for (const i of file.items || []) {
     if (!Number.isInteger(i.id) || typeof i.name !== "string" || !Number.isFinite(i.cost)) throw new Error("bad item");
     if (i.text) checkText(i.text, "item " + i.id);
+    if (!(i.after === undefined || Number.isInteger(i.after)) || !(i.gives === undefined || Array.isArray(i.gives) && i.gives.every(Number.isInteger))) throw new Error("bad item " + i.id);
   }
   for (const q of file.quests || []) {
     const goal = (g, i) => g && typeof g.text === "string" && Number.isInteger(g.count) && g.count >= 1 && g.count <= 9999
@@ -29,6 +30,17 @@ export function readClassFile(file) {
     if (!Number.isInteger(q.id) || typeof q.name !== "string" || !Array.isArray(q.goals) || !q.goals.length || !q.goals.every(goal)
       || !(q.box === undefined || /^[a-z0-9-]{1,40}$/.test(q.box)) || !(q.envelope === undefined || /^[A-Z]$/.test(q.envelope))) throw new Error("bad quest " + q.id);
   }
+  return file;
+}
+// The Jaws of the Lion file holds everything for that game: {app, format, lists: the same lists as in the book data, plus blocks, classFile}.
+export function readGameFile(file) {
+  const l = file && file.lists, isObj = v => !!v && typeof v === "object" && !Array.isArray(v), ints = v => Array.isArray(v) && v.every(Number.isInteger);
+  if (!file || file.app !== "gloomhaven-tracker-jotl" || !isObj(l)) throw new Error("not a Jaws of the Lion file");
+  if (!Array.isArray(l.scenarios) || !l.scenarios.length || !l.scenarios.every(r => Array.isArray(r) && r.length === 5 && Number.isInteger(r[0]) && r.slice(1).every(t => typeof t === "string"))) throw new Error("bad scenarios");
+  const known = new Set(l.scenarios.map(r => r[0]));
+  for (const k of ["unlocks", "blocks"]) if (!isObj(l[k]) || !Object.entries(l[k]).every(([n, to]) => known.has(+n) && ints(to) && to.every(t => known.has(t)))) throw new Error("bad " + k);
+  if (!isObj(l.requirements) || !isObj(l.setup) || !Array.isArray(l.achievements) || !Array.isArray(l.townRecords) || !Array.isArray(l.classes) || !Number.isInteger(l.lastCampaign) || !Number.isInteger(l.chooser)) throw new Error("bad lists");
+  readClassFile(file.classFile);
   return file;
 }
 // Finds a class by any of its names, however it's spelled in the book data.

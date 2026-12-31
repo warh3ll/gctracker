@@ -36,3 +36,25 @@ export const classFile = {
     { id: "checker", names: ["Checker"], hand: 8, hp: [5, 6, 7, 8, 9, 10, 11, 12, 13], icon, perks: [{ text: "Add one check card", count: 1 }], cards: [] }
   ]
 };
+
+// Jaws of the Lion, in the source project's format. Also made up.
+const mon = (name, m) => ({ name, ...m });
+export const jotlSource = {
+  scenarios: [
+    { index: "2", name: "Test Pond", flowChartGroup: "main", coordinates: { gridLocation: "B2" }, unlocks: ["3", "4"], rewards: { itemDesigns: ["1-2"], gold: 5 }, monsters: ["test-frog", "test-newt"], rooms: [
+      { monster: [mon("test-frog", { type: "normal" }), mon("test-frog-scenario-2", { player2: "normal", player4: "elite" })] }, { monster: [mon("test-king", { type: "boss" })] }] },
+    { index: "1", name: "Test Lane", flowChartGroup: "intro", unlocks: ["2"], monsters: ["test-frog"], rooms: [{}] },
+    { index: "3", name: "Test Left", flowChartGroup: "main", blocks: ["4"], rewards: { items: ["3"] }, rooms: [] },
+    { index: "4", name: "Test Right", flowChartGroup: "main", blocks: ["3"], rewards: { items: ["3"] }, rooms: [] },
+    { index: "5", name: "Test End", flowChartGroup: "main", rooms: [] },
+    { index: "6", name: "Test Errand", flowChartGroup: "city-events", rooms: [] }],
+  conclusions: [{ index: "5-3", parent: "3", conclusion: true, unlocks: ["5"] }, { index: "5-4", parent: "4", conclusion: true, unlocks: ["5"] }, { index: "9", parent: "1", unlocks: ["6"] }]
+};
+export const jotlFile = {
+  app: "gloomhaven-tracker-jotl", format: 1,
+  lists: { scenarios: [[1, "Test Lane", "", "Campaign", ""], [2, "Test Pond", "B2", "Campaign", ""], [3, "Test Left", "", "Campaign", ""], [4, "Test Right", "", "Campaign", ""], [5, "Test End", "", "Campaign", ""], [6, "Test Errand", "", "City", ""]],
+    unlocks: { 1: [2], 2: [3, 4], 3: [5], 4: [5] }, blocks: { 3: [4], 4: [3] }, requirements: {}, lastCampaign: 5, chooser: 0, achievements: [], townRecords: [], classes: ["Prowler"],
+    setup: { 1: [[], [], [], ["Test Frog"], [], {}, 0], 2: [[], [["Test Frog", [2, 0, 1, 0, 1, 1]]], ["Test King"], ["Test Newt"], [], {}, 0], 3: [[], [], [], [], [], {}, 0], 4: [[], [], [], [], [], {}, 0], 5: [[], [], [], [], [], {}, 0], 6: [[], [], [], [], [], {}, 0] } },
+  classFile: { app: "gloomhaven-tracker-classes", format: 1, quests: [], items: [{ id: 1, name: "Test Cap", slot: "head", cost: 20, count: 1, after: 2 }, { id: 2, name: "Test Socks", slot: "legs", cost: 15, count: 2, after: 2 }, { id: 3, name: "Test Medal", slot: "small", cost: 40, count: 1, gives: [3, 4] }, { id: 4, name: "Test Riddle Ring", slot: "small", cost: 40, count: 1 }],
+    classes: [{ id: "prowler", names: ["Prowler"], hand: 9, hp: [6, 7, 8, 9, 10, 11, 12, 13, 14], icon, perks: [{ text: "Add one prowl card", count: 1 }], cards: [{ id: 21, name: "Test Creep", level: "A", initiative: 12 }, { id: 22, name: "Test Leap", level: 2, initiative: 40 }] }] }
+};
