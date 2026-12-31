@@ -71,7 +71,7 @@ const levelOf = p => PROS.filter(t => p >= t).length;
 let toastT;
 function toast(msg,ms){ const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,ms||3500); }
 async function write(fn){
-  if (!db) { toast("Saving is unavailable in this view."); return false; }
+  if (!store) { toast("Saving is unavailable in this view."); return false; }
   try { await fn(); return true; }
   catch(e){
     const c = e && e.code;
@@ -1204,16 +1204,22 @@ $("bkImport").onclick = async () => {
 
 // ---------- parties ----------
 let root = null, account = null; // account = {parties: [ids], last: id}: the parties this person has joined, apart from the first one
-const otherParties = new Map(); // id -> name, for the parties that aren't open
+const otherParties = new Map(); // id -> {name, deletedAt, mine}, for the parties that aren't open now. No name: not to be listed.
 function watchParty(id){
   if (id === S.party || otherParties.has(id)) return;
-  otherParties.set(id, null); // not listed until the server confirms they're still in it
-  root.doc((id ? `parties/${id}/` : "")+"party/info").onSnapshot(s=>{ otherParties.set(id, (s.exists && s.data().name) || "Unnamed party"); renderParties(); }, ()=>{ otherParties.set(id, null); renderParties(); });
+  const p = {name:"", deletedAt:0, mine:false}; let stop = null; otherParties.set(id, p); // not listed until the server confirms they're still in it
+  const gone = () => { p.name = ""; renderParties(); };
+  const readName = () => { if (stop) stop(); stop = root.doc((id ? `parties/${id}/` : "")+"party/info").onSnapshot(s=>{ p.name = (s.exists && s.data().name) || "Unnamed party"; renderParties(); }, gone); };
+  if (!id) readName();
+  else root.doc("parties/"+id).onSnapshot(s=>{ if (!s.exists || s.pending) return; p.deletedAt = s.data().deletedAt||0; p.mine = s.data().by===S.me; readName(); }, gone);
 }
 function renderParties(){
   $("switchName").textContent = !S.loaded.has("info") ? "Opening…" : (S.info && S.info.name) || "Unnamed party";
-  const others = [...otherParties].filter(([,name])=>name).sort((a,b)=>a[1].localeCompare(b[1]));
-  $("switchList").innerHTML = `<li><b aria-current="true">${esc($("switchName").textContent)}</b></li>` + others.map(([id,name])=>`<li><a href="${esc(backUrl("", id))}#home">${esc(name)}</a></li>`).join("");
+  const listed = [...otherParties].map(([id,p])=>({id, ...p})).filter(p=>p.name).sort((a,b)=>a.name.localeCompare(b.name)), others = listed.filter(p=>!p.deletedAt), deleted = listed.filter(p=>p.deletedAt && p.mine);
+  $("switchList").innerHTML = `<li><b aria-current="true">${esc($("switchName").textContent)}</b></li>` + others.map(({id,name})=>`<li><a href="${esc(backUrl("", id))}#home">${esc(name)}</a></li>`).join("");
+  $("deletedBox").hidden = !deleted.length;
+  $("deletedList").innerHTML = deleted.map(p=>`<li><span class="grow1"><div class="wrapany">${esc(p.name)}</div><div class="meta">Deleted ${when(p.deletedAt)}</div></span><button class="b" type="button" data-bringback="${esc(p.id)}">Bring back</button></li>`).join("");
+  $("deleteBox").hidden = !S.party || !S.owner; $("deleteLabel").textContent = `Type “${$("switchName").textContent}” to confirm`;
   $("partyNew").hidden = S.partiesOff; $("switchNote").hidden = !S.partiesOff;
 }
 function setSwitch(open){ $("switchMenu").hidden = !open; $("switchButton").setAttribute("aria-expanded", String(open)); }
@@ -1231,11 +1237,28 @@ $("partyNew").addEventListener("submit", async e => {
   else $("partyNewSave").disabled = false;
 });
 
+let leaving = false; // this page is about to open another address, so it doesn't also reload
+// Deleting only closes a party: its records stay, and the person who runs it can bring it back.
+const bringBack = async id => { leaving = true; if (await write(()=>root.commit([["parties/"+id, {deletedAt:null, deletedBy:null}, true]]))) location.assign(backUrl("", id)+"#home"); else leaving = false; };
+$("deletedList").addEventListener("click", e => { const b = e.target.closest("[data-bringback]"); if (b){ b.disabled = true; bringBack(b.dataset.bringback).finally(()=>{ b.disabled = false; }); } });
+
+$("deleteForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!ready() || !S.party){ toast("Still loading. Try again in a moment."); return; }
+  const same = t => t.trim().replace(/\s+/g, " ").toLowerCase();
+  if (same($("deleteName").value)!==same($("switchName").textContent)){ toast("That isn't the party's name. Nothing was deleted."); $("deleteName").focus(); return; }
+  $("deleteSave").disabled = true;
+  download(`save-code-before-deleting-party-${new Date().toISOString().slice(0,10)}.txt`, await makeCode());
+  leaving = true;
+  if (await write(()=>root.commit([["parties/"+S.party, {deletedAt:Date.now(), deletedBy:S.me}, true]]))) setTimeout(()=>location.assign(backUrl("")+"#home"), 500); // gives the download time to start
+  else { leaving = false; $("deleteSave").disabled = false; }
+});
+
 // ---------- sign-in ----------
 let joinCode = "", mailLink = "", askedParty = null; // from an invite link, from a sign-in email, and the party named in the address
 function gate(msg, {signIn=false, other=false, finish=false} = {}){
   $("app").hidden = $("sidebar").hidden = $("bottomBar").hidden = true; document.body.classList.remove("inside"); $("gate").hidden = false; $("partyName").hidden = true; $("gateTitle").hidden = false; $("status").textContent = "";
-  $("gateMsg").textContent = msg; $("gateHome").hidden = true; $("signIn").hidden = !signIn; $("gateOut").hidden = !other;
+  $("gateMsg").textContent = msg; $("gateHome").hidden = $("gateBring").hidden = true; $("signIn").hidden = !signIn; $("gateOut").hidden = !other;
   $("mailShow").hidden = !signIn; $("mailForm").hidden = !finish;
   $("mailLabel").textContent = finish ? "The address the link was sent to" : "You get an email with a link that signs you in, without a password."; $("mailSend").textContent = finish ? "Finish signing in" : "Send the link";
 }
@@ -1293,6 +1316,7 @@ function enter(user, role, game){
   db.doc("party/info").onSnapshot(s=>{ S.info = s.exists ? s.data() : null; S.loaded.add("info"); render(); }, fail);
   for (const [name,key] of BK_COLS) list(name, key);
   if (S.party) root.doc("members/"+S.email).onSnapshot(s=>{ S.keeper = s.exists && s.data().role==="owner"; render(); }, ()=>{});
+  if (S.party) root.doc("parties/"+S.party).onSnapshot(s=>{ if (s.exists && s.data().deletedAt && !s.pending && !leaving) location.reload(); }, ()=>{}); // deleted while it was open
   if (S.party) watchParty("");
   if (account) account.parties.forEach(watchParty);
   if (S.owner){
@@ -1338,12 +1362,17 @@ function enter(user, role, game){
   const memberPath = (id, email) => (id ? `parties/${id}/` : "")+"members/"+email;
   const once = path => new Promise((ok, no) => { let stop = null, done = false; stop = root.doc(path).onSnapshot(s => { if (done || s.pending) return; done = true; if (stop) stop(); ok(s); }, no); if (done) stop(); });
 
+  async function status(id, email){
+    if (!(await once(memberPath(id, email))).exists) return "out";
+    return id && (await once("parties/"+id)).data().deletedAt ? "deleted" : "in";
+  }
+  let firstStatus = "";
   // The party in the address, or the one opened last. If they aren't in it, any other party they are in.
   async function choose(email){
     const first = askedParty ?? (joinCode ? "" : (account && account.last) || "");
     if (joinCode) return first;
     const ids = [...new Set([first, "", ...(account ? account.parties : [])])];
-    for (const id of ids) if (ids.length > 1 && await once(memberPath(id, email)).then(m=>m.exists, ()=>false)) return id;
+    for (const id of ids) if (ids.length > 1){ const st = await status(id, email).catch(()=>"out"); if (id===first) firstStatus = st; if (st==="in") return id; }
     return first;
   }
   // Remembers the party for next time. The rules also go by this to let people outside the first party read the book data.
@@ -1360,8 +1389,16 @@ function enter(user, role, game){
       gate(e.code==="permission-denied" ? "This invite link doesn't work any more. Ask the person who runs the party for a new one." : "Joining didn't work. Check your connection, then open the invite link again.", {other:true});
       askedParty = null; tidy(); // so a reload opens a party they're in, if there is one
       const home = await choose(email);
-      if (!inside && await once(memberPath(home, email)).then(m=>m.exists, ()=>false)){ $("gateHome").href = backUrl("", home || null)+"#home"; $("gateHome").hidden = false; }
+      if (!inside && await status(home, email).catch(()=>"out")==="in"){ $("gateHome").href = backUrl("", home || null)+"#home"; $("gateHome").hidden = false; }
     }
+  }
+  let closed = false;
+  function showDeleted(user, id, party){
+    if (closed) return; closed = true;
+    const mine = party.by===user.uid;
+    gate(mine ? "You deleted this party. Everything in it is still there, and you can bring it back." : "This party was deleted. Only the person who runs it can bring it back.", {other:true});
+    $("gateBring").hidden = !mine; $("gateBring").onclick = () => bringBack(id);
+    stops.push(root.doc("parties/"+id).onSnapshot(s=>{ if (s.exists && !s.pending && !s.data().deletedAt && !leaving) location.reload(); }, ()=>{}));
   }
   function open(user, email, id){
     // The player's own invite: they get in as soon as it's added, and are shut out as soon as it's removed.
@@ -1369,11 +1406,15 @@ function enter(user, role, game){
       if (m.pending) return; // joining only counts once the server has accepted it
       if (m.exists && !inside){
         inside = true; let game = "gh";
-        try { if (id) game = (await once("parties/"+id)).data().game; }
+        try {
+          const party = id ? (await once("parties/"+id)).data() : {game};
+          if (party.deletedAt){ inside = false; joinCode = ""; showDeleted(user, id, party); return; }
+          game = party.game;
+        }
         catch(e){ inside = false; gate("The party couldn't be opened. Reload the page to try again.", {other:true}); return; }
         joinCode = "";
         try { await remember(user, id); } catch(e){} // the party still opens; only the memory of it is missing
-        if (askedParty !== null && askedParty !== id) toast("You aren't in that party, so another one of yours was opened.", 6000);
+        if (askedParty !== null && askedParty !== id) toast(firstStatus==="deleted" ? "That party was deleted, so another one of yours was opened." : "You aren't in that party, so another one of yours was opened.", 6000);
         askedParty = id || account && account.parties.length ? id : null; tidy();
         S.party = id; db = store.within(id ? `parties/${id}/` : ""); enter(user, m.data().role, game);
       }
@@ -1383,7 +1424,7 @@ function enter(user, role, game){
     }, () => { if (!inside) gate("Your invite couldn't be checked. Reload the page to try again.", {other:true}); }));
   }
   store.onUser(user => {
-    stops.forEach(f=>f()); stops = []; account = null; const mine = ++turn;
+    stops.forEach(f=>f()); stops = []; account = null; closed = false; const mine = ++turn;
     joining = false;
     if (inside){ location.reload(); return; } // signed out: start again with nothing left on the page
     if (!user){

@@ -75,7 +75,9 @@ service cloud.firestore {
 
     match /parties/{party} {
       function here(path) { return /databases/$(database)/documents/parties/$(party)/$(path[0])/$(path[1]); }
-      function inParty() { return joined(party); }
+      // A deleted party keeps its records, but only the person who runs it can reach them until it's brought back.
+      function isOpen() { return get(/databases/$(database)/documents/parties/$(party)).data.get('deletedAt', null) == null; }
+      function inParty() { return joined(party) && (isOpen() || runsParty()); }
       function runsParty() { return signedIn() && get(here(['members', email()])).data.role == 'owner'; }
       // True only while the party is being created, in the same step, by this person.
       function founding() {
@@ -84,11 +86,15 @@ service cloud.firestore {
       }
 
       // Anyone who already plays in a party can start another one, and runs it.
-      allow get: if inParty();
+      allow get: if joined(party); // also when it's deleted, so the page can say so
       allow create: if isPlayer() && party.matches('[A-Za-z0-9]{20}')
         && request.resource.data.keys().hasOnly(['game', 'by', 'at']) && request.resource.data.game in ['gh', 'jotl']
         && request.resource.data.by == request.auth.uid && request.resource.data.at is int
         && getAfter(here(['members', email()])).data.role == 'owner';
+      // Deleting and bringing back. Nothing else about a party can change, and its record can't be removed.
+      allow update: if runsParty() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt', 'deletedBy'])
+        && ((request.resource.data.deletedAt is int && request.resource.data.deletedBy == request.auth.uid)
+          || (request.resource.data.deletedAt == null && request.resource.data.deletedBy == null));
 
       match /members/{address} {
         allow get: if signedIn() && (address == email() || runsParty());
@@ -103,7 +109,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['role', 'at', 'invite']) && request.resource.data.role == 'player'
           && request.resource.data.at is int
           && request.resource.data.invite is string && request.resource.data.invite.matches('[A-Za-z0-9]{20,40}')
-          && exists(here(['invites', request.resource.data.invite]));
+          && exists(here(['invites', request.resource.data.invite])) && isOpen();
       }
 
       match /invites/{code} {

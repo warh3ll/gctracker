@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Pirata+One&display=swap">
-<link rel="stylesheet" href="css/style.css?v=def6564393">
-<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=def6564393","./js/character.js":"./js/character.js?v=def6564393","./js/feed.js":"./js/feed.js?v=def6564393","./js/firebase-config.js":"./js/firebase-config.js?v=def6564393","./js/gear.js":"./js/gear.js?v=def6564393","./js/goals.js":"./js/goals.js?v=def6564393","./js/perks.js":"./js/perks.js?v=def6564393","./js/savecode.js":"./js/savecode.js?v=def6564393","./js/store.js":"./js/store.js?v=def6564393"}}</script>
-<script type="module" src="js/app.js?v=def6564393"></script>
+<link rel="stylesheet" href="css/style.css?v=f894580901">
+<script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=f894580901","./js/character.js":"./js/character.js?v=f894580901","./js/feed.js":"./js/feed.js?v=f894580901","./js/firebase-config.js":"./js/firebase-config.js?v=f894580901","./js/gear.js":"./js/gear.js?v=f894580901","./js/goals.js":"./js/goals.js?v=f894580901","./js/perks.js":"./js/perks.js?v=f894580901","./js/savecode.js":"./js/savecode.js?v=f894580901","./js/store.js":"./js/store.js?v=f894580901"}}</script>
+<script type="module" src="js/app.js?v=f894580901"></script>
 </head>
 <body>
 <!-- Icons are drawn for this page; none come from the game. -->
@@ -38,6 +38,7 @@
       <button id="switchButton" type="button" aria-expanded="false" aria-controls="switchMenu"><span class="grow1"><span class="eyebrow" id="gameName">Gloomhaven</span><span id="switchName"></span></span><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
       <div id="switchMenu" hidden>
         <ul class="list" id="switchList" aria-label="Your parties"></ul>
+        <div id="deletedBox" class="split1" style="gap:4px" hidden><span class="sub">Deleted parties</span><ul class="list" id="deletedList"></ul></div>
         <form id="partyNew"><label class="sub" for="partyNewName">Start another party</label><select id="partyNewGame" aria-label="Game"><option value="gh">Gloomhaven</option><option value="jotl">Jaws of the Lion</option></select><input id="partyNewName" maxlength="60" placeholder="Name of the party" autocomplete="off" required><button class="b" type="submit" id="partyNewSave">Create party</button><p class="sub">It starts empty, and only people you invite to it can see it.</p></form>
         <p class="sub" id="switchNote" hidden>More parties aren't switched on yet. The tracker's owner needs to publish the new database rules in Firebase.</p>
       </div>
@@ -75,7 +76,7 @@
 
 <div id="gate" class="panel" hidden>
   <p id="gateMsg" style="margin:0"></p>
-  <div class="row"><button class="b primary" id="signIn" type="button" hidden>Sign in with Google</button><button class="b" id="gateOut" type="button" hidden>Use another account</button><a class="b" id="gateHome" hidden>Go to your own party</a><button class="x" id="mailShow" type="button" hidden>Use an email address instead</button></div>
+  <div class="row"><button class="b primary" id="signIn" type="button" hidden>Sign in with Google</button><button class="b" id="gateOut" type="button" hidden>Use another account</button><a class="b" id="gateHome" hidden>Go to your own party</a><button class="b primary" id="gateBring" type="button" hidden>Bring it back</button><button class="x" id="mailShow" type="button" hidden>Use an email address instead</button></div>
   <form class="split1" id="mailForm" style="gap:10px" hidden>
     <label class="sub" for="mailAddress" id="mailLabel"></label>
     <div class="row"><input class="grow" id="mailAddress" type="email" autocomplete="email" maxlength="200" placeholder="Your email address" required><button class="b primary" type="submit" id="mailSend"></button></div>
@@ -405,6 +406,14 @@
     <p class="sub" id="bkMsg" role="status" style="margin:0"></p>
     </div>
   </div>
+  <details class="panel w" id="deleteBox" hidden>
+    <summary>Delete this party</summary>
+    <form id="deleteForm" class="split1" style="gap:14px;margin-top:12px">
+      <p class="sub" style="margin:0">The party closes for everyone and disappears from their lists. Nothing in it is erased: you can bring it back, with its players, under Deleted parties in the menu. A save code is downloaded first.</p>
+      <label class="sub" for="deleteName" id="deleteLabel" style="overflow-wrap:anywhere"></label>
+      <div class="row"><input class="grow" id="deleteName" maxlength="60" autocomplete="off" required><button class="b danger" type="submit" id="deleteSave">Delete party</button></div>
+    </form>
+  </details>
   <div class="panel" id="bookPanel" hidden>
     <div class="split1" style="gap:14px" data-gh>
     <h3>Book data</h3>

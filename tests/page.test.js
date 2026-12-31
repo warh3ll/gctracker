@@ -506,6 +506,33 @@ test("a Jaws of the Lion party only has what that game has", async () => {
   await p.click("#bkMake"); await until(p, "#bkInfo", /records/); assert.deepEqual((await Save.decode(await p.inputValue("#bkOut"))).collections, (await Save.decode(gh)).collections);
   assert.deepEqual(p.errors, []); await p.context().close();
 });
+test("deleting a party closes it for everyone, and it comes back with everything in it", async () => {
+  const menu = async p => { if (!await p.locator("#sidebar.open").count()) await p.click("#menuButton"); await p.click("#switchButton"); };
+  const named = (p, name) => p.waitForFunction(n => document.getElementById("partyName").value === n && document.getElementById("switchName").textContent === n, name);
+  const create = async (p, name) => { await menu(p); await p.fill("#partyNewName", name); await p.click("#partyNewSave"); await p.waitForURL(/party=[A-Za-z0-9]{20}#party/); await named(p, name); };
+  const owner = await open("?emulator&party=first"); await signIn(owner, "owner@example.com", "Olive Owner"); await owner.locator("#app").waitFor(); await go(owner, "data"); assert.equal(await owner.locator("#deleteBox").isVisible(), false); // not the first party
+  await create(owner, "Short <i> lived"); await owner.fill("#repReason", "Kept reason"); await owner.click("#repUp"); await owner.click("#linkMake"); await owner.locator("#linkRow").waitFor(); const link = await owner.inputValue("#linkText");
+  const kim = await open(link.slice(base.length)); await signIn(kim, "kim@example.com", "Kim Player"); await named(kim, "Short <i> lived"); await go(kim, "data"); assert.equal(await kim.locator("#deleteBox").isVisible(), false); // only whoever runs it
+
+  await go(owner, "data"); await owner.click("#deleteBox summary"); await until(owner, "#deleteLabel", /Type “Short <i> lived”/); await owner.fill("#deleteName", "Something else"); await owner.click("#deleteSave"); await until(owner, "#toast", /Nothing was deleted/);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await owner.emulateMedia({ colorScheme }); await owner.locator("#deleteBox").scrollIntoViewIfNeeded(); await owner.screenshot({ path: `${SHOTS}/delete-phone-${colorScheme}.png` }); }
+  await owner.fill("#deleteName", " short <I>  lived"); const [file] = await Promise.all([owner.waitForEvent("download"), owner.click("#deleteSave")]);
+  const code = await Save.decode(await readFile(await file.path(), "utf8")); assert.equal(Object.values(code.collections.ledger)[0].reason, "Kept reason");
+  await owner.waitForURL(u => u.hash === "#home"); await owner.waitForFunction(() => document.body.classList.contains("inside") && document.getElementById("switchName").textContent !== "Short <i> lived");
+  await until(kim, "#gateMsg", /was deleted\. Only the person who runs it/); assert.equal(await kim.locator("#gateBring").isVisible(), false); // Kim has no other party
+  const late = await open(link.slice(base.length)); await signIn(late, "late@example.com", "Late Player"); await until(late, "#gateMsg", /doesn't work any more/);
+
+  // An address that still points at it opens another party. Whoever ran it can bring it back from the menu.
+  await owner.goto(link.replace(/join=[^&]+&/, "")); await until(owner, "#toast", /That party was deleted/); await menu(owner); await until(owner, "#deletedList", /Short <i> lived/); assert.doesNotMatch(await text(owner, "#switchList"), /Short/);
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await owner.emulateMedia({ colorScheme }); await owner.screenshot({ path: `${SHOTS}/deleted-phone-${colorScheme}.png` }); }
+  await owner.click("[data-bringback]"); await named(owner, "Short <i> lived"); await go(owner, "log"); await until(owner, "#logList", /Kept reason/); await named(kim, "Short <i> lived"); // Kim's page opens by itself
+
+  // Someone whose only party is deleted can bring it back without the menu.
+  await create(kim, "Kim's own"); const rm = async (p, name) => { await go(p, "data"); await p.click("#deleteBox summary"); await p.fill("#deleteName", name); await p.click("#deleteSave"); };
+  await rm(owner, "Short <i> lived"); await rm(kim, "Kim's own"); await until(kim, "#gateMsg", /You deleted this party/); await kim.click("#gateBring"); await named(kim, "Kim's own");
+  await menu(kim); await kim.waitForTimeout(300); assert.doesNotMatch(await text(kim, "#switchMenu"), /Short/); // not listed for a player
+  assert.deepEqual([...owner.errors, ...kim.errors, ...late.errors], []); for (const p of [owner, kim, late]) await p.context().close();
+});
 test("the page keeps working while the published rules don't know about characters", async () => {
   const url = "http://127.0.0.1:8080/emulator/v1/projects/demo-gctracker:securityRules", now = await readFile(join(ROOT, "firestore.rules"), "utf8");
   const publish = async content => assert.ok((await fetch(url, { method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content }] } }) })).ok);
