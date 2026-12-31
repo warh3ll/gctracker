@@ -196,3 +196,15 @@ test("people outside the first party can read the book data only while they're i
   await no(getDoc(doc(run, "accounts/n"))); await no(setDoc(doc(run, "accounts/n"), { parties: [], last: "" })); await no(getDocs(collection(run, "accounts")));
   for (const bad of [{ last: "a/b" }, { last: 5 }, { parties: "x" }, { extra: 1 }]) await no(setDoc(mine, { parties: [], last: "", ...bad }));
 });
+
+test("whoever runs a party can delete it and bring it back; meanwhile it's closed to its players", async () => {
+  const code = "TestInviteCode2345678901", run = as("pat", "pat@example.com"), d = as("n", "new@example.com"), rec = x => doc(x, "parties/" + PID), gone = { deletedAt: 5, deletedBy: "pat" }, back = { deletedAt: null, deletedBy: null };
+  await yes(found(run, "pat", "pat@example.com")); await yes(setDoc(at(run, "invites/" + code), { at: 1 })); await yes(setDoc(at(run, "members/new@example.com"), { role: "player", at: 1 })); await yes(setDoc(at(d, "notes/a"), { title: "Kept", by: "n" }));
+  await no(updateDoc(rec(d), { deletedAt: 5, deletedBy: "n" })); await no(updateDoc(rec(as("o", "owner@example.com")), { deletedAt: 5, deletedBy: "o" })); // players and other people can't
+  for (const bad of [{ ...gone, deletedBy: "n" }, { ...gone, deletedAt: "x" }, { ...gone, game: "jotl" }, { ...gone, by: "n" }, { ...gone, extra: 1 }, { deletedAt: null, deletedBy: "pat" }]) await no(updateDoc(rec(run), bad));
+  await yes(updateDoc(rec(run), gone)); await no(deleteDoc(rec(run)));
+  for (const c of DATA) { await no(getDocs(collection(d, `parties/${PID}/${c}`))); await no(setDoc(at(d, c + "/late"), { by: "n" })); await yes(getDocs(collection(run, `parties/${PID}/${c}`))); }
+  await no(getDocs(collection(d, `parties/${PID}/people`))); await no(deleteDoc(at(d, "notes/a"))); await yes(getDoc(rec(d))); await no(updateDoc(rec(d), back));
+  const late = as("l", "late@example.com"), join = { role: "player", at: 1, invite: code }; await no(setDoc(at(late, "members/late@example.com"), join)); // the invite link is closed too
+  await yes(updateDoc(rec(run), back)); assert.equal((await getDoc(at(d, "notes/a"))).data().title, "Kept"); await yes(setDoc(at(d, "notes/b"), { by: "n" })); await yes(setDoc(at(late, "members/late@example.com"), join));
+});

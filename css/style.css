@@ -89,6 +89,7 @@ button.b,a.b{border:1px solid var(--line);background:var(--bg);border-radius:7px
 a.b{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
 button.b:hover,a.b:hover{border-color:var(--brass)}
 button.b.primary{background:var(--brass);border-color:var(--brass);color:var(--surface)}
+button.b.danger{color:var(--bad);border-color:var(--bad)}
 button.b:disabled{opacity:.4;cursor:not-allowed}
 button.b.step{min-width:52px;font-size:18px;font-variant-numeric:tabular-nums}
 button.x{border:0;background:none;color:var(--muted);cursor:pointer;font:700 13px var(--body);padding:6px 8px;border-radius:6px}

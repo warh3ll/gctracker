@@ -26,6 +26,8 @@ The button at the top of the menu switches between your parties and starts new o
 
 A new party plays Gloomhaven or Jaws of the Lion. A Jaws of the Lion party hides what that game doesn't have (reputation, prosperity, donations, achievements, personal quests, retirements and Town Records), and its shop follows the completed scenarios.
 
+The person who runs a later party can delete it on the Data page. That closes it for everyone but erases nothing: they can bring it back from the menu. The first party can't be deleted. To erase a deleted party for good, remove its record under `parties` in the Firebase console, together with everything under it.
+
 In Firestore, the first party's records are at the top level, and later parties are under `parties/{id}`. `accounts/{user id}` lists the later parties someone has joined.
 
 ## How it fits together
